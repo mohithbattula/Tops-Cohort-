@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { User, Mail, Users, Lock, Eye, EyeOff, Save, Shield, Edit2, Phone, MapPin, Camera } from 'lucide-react';
+import { User, Mail, Users, Lock, Eye, EyeOff, Save, Shield, Edit2, Phone, MapPin, Camera, Trash2 } from 'lucide-react';
 import { supabase } from '../../../../lib/supabaseClient';
 
 const SettingsDemo = () => {
@@ -48,7 +48,10 @@ const SettingsDemo = () => {
                 .from('avatars')
                 .upload(filePath, file);
 
-            if (uploadError) throw uploadError;
+            if (uploadError) {
+                console.error('Supabase storage upload error:', uploadError);
+                throw new Error(`Upload failed: ${uploadError.message}`);
+            }
 
             // Get Public URL
             const { data: { publicUrl } } = supabase.storage
@@ -61,7 +64,10 @@ const SettingsDemo = () => {
                 .update({ avatar_url: publicUrl })
                 .eq('id', userProfile.id);
 
-            if (updateError) throw updateError;
+            if (updateError) {
+                console.error('Supabase profile update error:', updateError);
+                throw new Error(`Profile update failed: ${updateError.message}`);
+            }
 
             // Update local state
             setUserProfile({ ...userProfile, avatar_url: publicUrl });
@@ -69,8 +75,50 @@ const SettingsDemo = () => {
             setMessage({ type: 'success', text: 'Profile photo updated successfully!' });
 
         } catch (error) {
-            console.error('Error uploading photo:', error);
-            setMessage({ type: 'error', text: 'Failed to upload profile photo' });
+            console.error('Detailed error in handlePhotoUpload:', error);
+            setMessage({ type: 'error', text: `Error: ${error.message || 'Failed to upload profile photo'}` });
+        } finally {
+            setUploadingPhoto(false);
+        }
+    };
+
+    const handleDeletePhoto = async () => {
+        try {
+            if (!userProfile?.avatar_url) return;
+
+            if (!window.confirm('Are you sure you want to remove your profile photo?')) return;
+
+            setUploadingPhoto(true);
+
+            // Extract filename from URL
+            const urlParts = userProfile.avatar_url.split('/');
+            const fileName = urlParts[urlParts.length - 1];
+
+            // Delete from Storage
+            const { error: storageError } = await supabase.storage
+                .from('avatars')
+                .remove([fileName]);
+
+            if (storageError) {
+                console.error('Error deleting from storage:', storageError);
+            }
+
+            // Update Profiles table
+            const { error: updateError } = await supabase
+                .from('profiles')
+                .update({ avatar_url: null })
+                .eq('id', userProfile.id);
+
+            if (updateError) throw updateError;
+
+            // Update state
+            setUserProfile({ ...userProfile, avatar_url: null });
+            setEditedProfile({ ...editedProfile, avatar_url: null });
+            setMessage({ type: 'success', text: 'Profile photo removed successfully!' });
+
+        } catch (error) {
+            console.error('Error deleting photo:', error);
+            setMessage({ type: 'error', text: 'Failed to remove profile photo' });
         } finally {
             setUploadingPhoto(false);
         }
@@ -371,6 +419,33 @@ const SettingsDemo = () => {
                                 <User size={64} color="#94a3b8" />
                             )}
                         </div>
+                        {userProfile?.avatar_url && (
+                            <button
+                                onClick={handleDeletePhoto}
+                                style={{
+                                    position: 'absolute',
+                                    top: '0',
+                                    right: '0',
+                                    backgroundColor: '#ef4444',
+                                    color: 'white',
+                                    padding: '8px',
+                                    borderRadius: '50%',
+                                    cursor: 'pointer',
+                                    boxShadow: '0 2px 4px rgba(0,0,0,0.2)',
+                                    transition: 'transform 0.2s',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    border: '4px solid white',
+                                    zIndex: 10
+                                }}
+                                onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.1)'}
+                                onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
+                                title="Delete Photo"
+                            >
+                                <Trash2 size={16} />
+                            </button>
+                        )}
                         <label
                             htmlFor="profile-photo-upload"
                             style={{
@@ -556,7 +631,7 @@ const SettingsDemo = () => {
                             fontWeight: 500,
                             textTransform: 'capitalize'
                         }}>
-                            {userProfile?.role || 'N/A'}
+                            {userProfile?.role === 'employee' ? 'Student' : (userProfile?.role || 'N/A')}
                         </div>
                     </div>
 

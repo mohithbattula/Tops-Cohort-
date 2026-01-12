@@ -59,15 +59,8 @@ export const calculateApprovedLeaveDays = async (employeeId, month, year, orgId)
             return 0;
         }
 
-        // 2. Fetch Employee Quota
-        const { data: profileData, error: profileError } = await supabase
-            .from('profiles')
-            .select('monthly_leave_quota')
-            .eq('id', employeeId)
-            .eq('org_id', orgId)
-            .single();
-
-        const monthlyQuota = (profileData && profileData.monthly_leave_quota) ? profileData.monthly_leave_quota : 3; // Default to 3 if not set
+        // 2. Employee Quota (Using default as monthly_leave_quota is missing in Cohort schema)
+        const monthlyQuota = 3;
 
         if (!leavesData || leavesData.length === 0) return 0;
 

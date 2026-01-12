@@ -14,7 +14,7 @@ import AttendanceTracker from '../components/Dashboard/AttendanceTracker';
 
 const DashboardHome = () => {
     const { addToast } = useToast();
-    const { userName, currentTeam, teamId } = useUser();
+    const { userName, currentTeam, teamId, orgName } = useUser();
     const navigate = useNavigate();
 
     // Helper to format date as YYYY-MM-DD for comparison (Local Time)
@@ -164,10 +164,10 @@ const DashboardHome = () => {
                                 let availability = 'Offline';
                                 const att = attendanceMap[member.id];
 
-                                if (leaveSet.has(member.id)) {
-                                    availability = 'On Leave';
-                                } else if (att && att.clock_in && !att.clock_out) {
+                                if (att && att.clock_in && !att.clock_out) {
                                     availability = 'Online';
+                                } else if (leaveSet.has(member.id) && orgName !== 'Cohort') {
+                                    availability = 'On Leave';
                                 }
 
                                 return {
@@ -184,7 +184,7 @@ const DashboardHome = () => {
                         setEmployeeStats({
                             total: membersWithStatus.length,
                             active: membersWithStatus.filter(m => m.status === 'Online').length,
-                            away: membersWithStatus.filter(m => m.status === 'On Leave').length,
+                            away: orgName === 'Cohort' ? 0 : membersWithStatus.filter(m => m.status === 'On Leave').length,
                             offline: membersWithStatus.filter(m => m.status === 'Offline').length
                         });
 
@@ -412,7 +412,7 @@ const DashboardHome = () => {
                     Good morning, <span style={{ color: 'var(--accent)' }}>{userName}</span>
                 </h1>
                 <p style={{ color: '#64748b', fontSize: '1rem' }}>
-                    Talent Ops wishes you a good and productive day. {displayStats.active} team members active today. You have {filteredTimeline.length} events on {selectedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.
+                    Wish you a good and productive day. {displayStats.active} team members active today. You have {filteredTimeline.length} events on {selectedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.
                 </p>
             </div>
 
@@ -456,10 +456,12 @@ const DashboardHome = () => {
                                     <span style={{ fontSize: '2.5rem', fontWeight: 'bold', color: '#000', textShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>{employeeStats.active}</span>
                                     <p style={{ fontSize: '1.1rem', fontWeight: 'bold', color: '#000' }}>Active</p>
                                 </div>
-                                <div style={{ paddingTop: '12px' }}>
-                                    <span style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#854d0e' }}>{employeeStats.absent}</span>
-                                    <p style={{ fontSize: '0.9rem', fontWeight: '600', color: '#854d0e' }}>Absent</p>
-                                </div>
+                                {orgName !== 'Cohort' && (
+                                    <div style={{ paddingTop: '12px' }}>
+                                        <span style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#854d0e' }}>{employeeStats.absent}</span>
+                                        <p style={{ fontSize: '0.9rem', fontWeight: '600', color: '#854d0e' }}>Absent</p>
+                                    </div>
+                                )}
                                 <div style={{ paddingTop: '12px' }}>
                                     <span style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#854d0e' }}>{employeeStats.offline}</span>
                                     <p style={{ fontSize: '0.9rem', fontWeight: '600', color: '#854d0e' }}>Offline</p>

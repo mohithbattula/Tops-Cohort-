@@ -53,8 +53,8 @@ const Header = () => {
                         id: `emp-${p.id}`,
                         type: 'Team Member',
                         title: p.full_name,
-                        subtitle: p.role || 'Employee',
-                        path: '/employee-dashboard/employees',
+                        subtitle: p.role || 'Student',
+                        path: '/student-dashboard/employees',
                         icon: User
                     });
                 });
@@ -75,7 +75,7 @@ const Header = () => {
                         type: 'Task',
                         title: t.title,
                         subtitle: t.status,
-                        path: '/employee-dashboard/tasks',
+                        path: '/student-dashboard/tasks',
                         icon: FileText
                     });
                 });
@@ -95,7 +95,7 @@ const Header = () => {
                         type: 'Document',
                         title: d.title,
                         subtitle: d.doc_type || 'Project Document',
-                        path: '/employee-dashboard/employees', // Documents are on employees page
+                        path: '/student-dashboard/employees', // Documents are on employees page
                         icon: File
                     });
                 });
@@ -115,7 +115,7 @@ const Header = () => {
                         type: 'Announcement',
                         title: a.title,
                         subtitle: new Date(a.created_at).toLocaleDateString(),
-                        path: '/employee-dashboard/announcements',
+                        path: '/student-dashboard/announcements',
                         icon: MessageSquare
                     });
                 });
@@ -190,7 +190,7 @@ const Header = () => {
             zIndex: 900
         }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-md)' }}>
-                <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>{userRole ? userRole.toUpperCase() : 'DASHBOARD'}</h2>
+                <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>{userRole === 'employee' ? 'STUDENT' : (userRole ? userRole.toUpperCase() : 'DASHBOARD')}</h2>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-lg)' }}>
@@ -274,7 +274,7 @@ const Header = () => {
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-md)' }}>
                     <button
-                        onClick={() => navigate('/employee-dashboard/settings')}
+                        onClick={() => navigate('/student-dashboard/settings')}
                         style={{ position: 'relative', padding: '8px', borderRadius: '8px', backgroundColor: 'var(--background)', cursor: 'pointer', border: 'none' }}
                     >
                         <User size={20} color="var(--text-secondary)" />

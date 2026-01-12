@@ -15,6 +15,7 @@ export const UserProvider = ({ children }) => {
     const [userId, setUserId] = useState(null);
     const [teamId, setTeamId] = useState(null);
     const [orgId, setOrgId] = useState(null);
+    const [orgName, setOrgName] = useState('');
 
     useEffect(() => {
         const fetchUserData = async () => {
@@ -26,7 +27,7 @@ export const UserProvider = ({ children }) => {
                     // Fetch user's profile to get full_name, role, team_id, org_id
                     const { data: profile, error } = await supabase
                         .from('profiles')
-                        .select('full_name, email, role, team_id, org_id')
+                        .select('full_name, email, role, team_id, org_id, organizations(name)')
                         .eq('id', user.id)
                         .single();
 
@@ -43,6 +44,8 @@ export const UserProvider = ({ children }) => {
                         setUserRole(profile.role || 'User');
                         setTeamId(profile.team_id);
                         setOrgId(profile.org_id);
+                        const fetchedOrgName = profile.organizations?.name || (Array.isArray(profile.organizations) ? profile.organizations[0]?.name : '');
+                        setOrgName(fetchedOrgName);
                     }
 
 
@@ -126,7 +129,8 @@ export const UserProvider = ({ children }) => {
             lastActive, setLastActive,
             userId,      // Expose userId
             teamId,      // Expose teamId or userTeamId (to avoid conflict with currentTeam which seems to be a filter)
-            orgId        // Expose orgId
+            orgId,        // Expose orgId
+            orgName       // Expose orgName
         }}>
             {children}
         </UserContext.Provider>

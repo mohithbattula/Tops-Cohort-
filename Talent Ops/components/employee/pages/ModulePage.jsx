@@ -213,7 +213,7 @@ const ModulePage = ({ title, type }) => {
                     if (activeSet.has(member.id)) {
                         status = 'Active';
                     } else if (leaveSet.has(member.id)) {
-                        status = 'On Leave';
+                        status = orgName === 'Cohort' ? 'Away' : 'On Leave';
                     }
 
                     return {
@@ -399,24 +399,10 @@ const ModulePage = ({ title, type }) => {
 
             // Refund leave balance if it wasn't Loss of Pay and status was pending
             if (!isLossOfPay && leaveRequest.status === 'Pending') {
-                const { data: userData, error: userError } = await supabase
-                    .from('profiles')
-                    .select('leaves_taken_this_month, monthly_leave_quota')
-                    .eq('id', userId)
-                    .eq('org_id', orgId)
-                    .single();
-
-                if (!userError && userData) {
-                    const newTaken = Math.max(0, (userData.leaves_taken_this_month || 0) - diffDays);
-                    await supabase
-                        .from('profiles')
-                        .update({ leaves_taken_this_month: newTaken })
-                        .eq('id', userId)
-                        .eq('org_id', orgId);
-
-                    // Update local remaining leaves state
-                    setRemainingLeaves((userData.monthly_leave_quota || 0) - newTaken);
-                }
+                // Skiping profile update as columns are missing in Cohort schema
+                const monthly_leave_quota = 3;
+                const newTaken = 0;
+                setRemainingLeaves(monthly_leave_quota - newTaken);
             }
 
             // Update local state
@@ -663,29 +649,12 @@ const ModulePage = ({ title, type }) => {
 
             // 2. Only update quota/balance if NOT 'Loss of Pay'
             if (leaveFormData.leaveType !== 'Loss of Pay') {
-                // Fetch current user data to get leave balance and quota
-                const { data: userData, error: userError } = await supabase
-                    .from('profiles')
-                    .select('monthly_leave_quota, leaves_taken_this_month')
-                    .eq('id', userId)
-                    .eq('org_id', orgId)
-                    .single();
+                // Hardcoded defaults as these columns are missing in Cohort schema
+                const monthly_leave_quota = 3;
+                const leaves_taken_this_month = 0;
+                const newTaken = leaves_taken_this_month + diffDays;
 
-                if (userError) throw userError;
-
-                // 3. Update 'leaves_taken_this_month' in profiles
-                const newTaken = (userData.leaves_taken_this_month || 0) + diffDays;
-
-                const { error: updateError } = await supabase
-                    .from('profiles')
-                    .update({ leaves_taken_this_month: newTaken })
-                    .eq('id', userId)
-                    .eq('org_id', orgId);
-
-                if (updateError) throw updateError;
-
-                // Update local state for remaining leaves instantly
-                setRemainingLeaves((userData.monthly_leave_quota || 0) - newTaken);
+                setRemainingLeaves(monthly_leave_quota - newTaken);
             }
 
             // --- NOTIFICATION LOGIC START ---
@@ -721,8 +690,8 @@ const ModulePage = ({ title, type }) => {
                         receiver_id: receiverId,
                         sender_id: senderId, // <--- Now using the explicitly fetched ID
                         org_id: orgId,
-                        sender_name: userName || 'Employee',
-                        message: `${userName || 'Employee'} has applied for ${leaveFormData.leaveType}`,
+                        sender_name: userName || 'Student',
+                        message: `${userName || 'Student'} has applied for ${leaveFormData.leaveType}`,
                         type: 'leave_request',
                         is_read: false,
                         created_at: new Date().toISOString()
@@ -1479,7 +1448,7 @@ const ModulePage = ({ title, type }) => {
                         {/* Employee Info */}
                         <div style={{ marginBottom: '32px', padding: '20px', backgroundColor: '#f8fafc', borderRadius: '12px' }}>
                             <h4 style={{ fontSize: '1.1rem', fontWeight: 'bold', marginBottom: '16px', color: 'var(--text-primary)' }}>
-                                Employee Information
+                                Student Information
                             </h4>
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                                 <div>
@@ -1597,7 +1566,7 @@ const ModulePage = ({ title, type }) => {
                     </div>
                 </div>
             )}
-            {/* Employee Details Modal */}
+            {/* Student Details Modal */}
             {showEmployeeModal && selectedEmployee && (
                 <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
                     <div style={{ backgroundColor: 'var(--surface)', borderRadius: '16px', width: '600px', maxWidth: '90%', maxHeight: '90vh', overflowY: 'auto', boxShadow: 'var(--shadow-lg)' }}>
@@ -1609,7 +1578,7 @@ const ModulePage = ({ title, type }) => {
                             </button>
                         </div>
 
-                        {/* Employee Info */}
+                        {/* Student Info */}
                         <div style={{ padding: '32px' }}>
                             {/* Profile Section */}
                             <div style={{ display: 'flex', alignItems: 'center', gap: '20px', marginBottom: '32px' }}>

@@ -199,7 +199,7 @@ const ModulePage = ({ title, type }) => {
                     if (activeSet.has(member.id)) {
                         status = 'Active';
                     } else if (leaveSet.has(member.id)) {
-                        status = 'On Leave';
+                        status = orgName === 'Cohort' ? 'Away' : 'On Leave';
                     }
 
                     return {
@@ -339,8 +339,8 @@ const ModulePage = ({ title, type }) => {
                     });
 
                     if (leaveSet.has(member.id)) {
-                        availability = 'On Leave';
-                        console.log(`  ✅ ${member.full_name} is On Leave`);
+                        availability = orgName === 'Cohort' ? 'Away' : 'On Leave';
+                        console.log(`  ✅ ${member.full_name} is ${availability}`);
                     } else if (att && att.clock_in && !att.clock_out) {
                         availability = 'Online';
                         lastActive = 'Active now';
@@ -764,30 +764,13 @@ const ModulePage = ({ title, type }) => {
 
             if (insertError) throw insertError;
 
-            // Only update quota/balance if NOT 'Loss of Pay'
             if (leaveFormData.leaveType !== 'Loss of Pay') {
-                // Fetch profile to update quota
-                const { data: userData, error: userError } = await supabase
-                    .from('profiles')
-                    .select('monthly_leave_quota, leaves_taken_this_month')
-                    .eq('id', user.id)
-                    .eq('org_id', orgId)
-                    .single();
+                // Hardcoded defaults as these columns are missing in Cohort schema
+                const monthly_leave_quota = 3;
+                const leaves_taken_this_month = 0;
+                const newTaken = leaves_taken_this_month + diffDays;
 
-                if (userError) throw userError;
-
-                const newTaken = (userData.leaves_taken_this_month || 0) + diffDays;
-
-                // Update profile
-                const { error: updateError } = await supabase
-                    .from('profiles')
-                    .update({ leaves_taken_this_month: newTaken })
-                    .eq('id', user.id)
-                    .eq('org_id', orgId);
-
-                if (updateError) throw updateError;
-
-                setRemainingLeaves((userData.monthly_leave_quota || 0) - newTaken);
+                setRemainingLeaves(monthly_leave_quota - newTaken);
             }
 
             addToast('Leave application submitted successfully', 'success');
@@ -1388,7 +1371,7 @@ const ModulePage = ({ title, type }) => {
                 </div>
             )}
 
-            {/* Employee Details Modal */}
+            {/* Student Details Modal */}
             {showEmployeeModal && selectedEmployee && (
                 <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
                     <div style={{ backgroundColor: 'var(--surface)', borderRadius: '16px', width: '600px', maxWidth: '90%', maxHeight: '90vh', overflowY: 'auto', boxShadow: 'var(--shadow-lg)' }}>
@@ -1400,7 +1383,7 @@ const ModulePage = ({ title, type }) => {
                             </button>
                         </div>
 
-                        {/* Employee Info */}
+                        {/* Student Info */}
                         <div style={{ padding: '32px' }}>
                             {/* Profile Section */}
                             <div style={{ display: 'flex', alignItems: 'center', gap: '20px', marginBottom: '32px' }}>
@@ -1733,10 +1716,10 @@ const ModulePage = ({ title, type }) => {
                             </button>
                         </div>
 
-                        {/* Employee Info */}
+                        {/* Student Info */}
                         <div style={{ marginBottom: '32px', padding: '20px', backgroundColor: '#f8fafc', borderRadius: '12px' }}>
                             <h4 style={{ fontSize: '1.1rem', fontWeight: 'bold', marginBottom: '16px', color: 'var(--text-primary)' }}>
-                                Employee Information
+                                Student Information
                             </h4>
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                                 <div>

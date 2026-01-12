@@ -28,6 +28,7 @@ import {
 import { useProject } from '../../../employee/context/ProjectContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useMessages } from '../../../shared/context/MessageContext';
+import { useUser } from '../../context/UserContext';
 
 const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => {
     const navigate = useNavigate();
@@ -40,6 +41,7 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
 
     const { currentProject, setCurrentProject, userProjects, projectRole } = useProject();
     const { unreadCount } = useMessages();
+    const { orgName } = useUser();
     const [showProjectPicker, setShowProjectPicker] = useState(false);
 
     const getRoleBadge = (role) => {
@@ -110,6 +112,19 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
 
     // Get menu items based on current project role
     const projectMenuItems = projectMenusByRole[projectRole] || projectMenusByRole.consultant;
+
+    // Filter for Cohort Organization
+    let finalOrgMenuItems = orgMenuItems;
+    let finalProjectMenuItems = projectMenuItems;
+
+    if (orgName?.trim() === 'Cohort') {
+        const allowedOrg = ['Dashboard', 'Announcements', 'Org Hierarchy', 'Messages'];
+        finalOrgMenuItems = orgMenuItems.filter(item => allowedOrg.includes(item.label));
+
+        // Project Section: Team members, All Project Tasks, Analytics, Project Hierarchy
+        const allowedProject = ['Team Members', 'All Project Tasks', 'Analytics', 'Project Hierarchy'];
+        finalProjectMenuItems = projectMenuItems.filter(item => allowedProject.includes(item.label));
+    }
 
     // Menu item renderer
     const renderMenuItem = (item, index, keyPrefix) => {
@@ -279,24 +294,25 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
 
             {/* Scrollable Nav */}
             <nav className="no-scrollbar" style={{
-                flex: 1,
+                maxHeight: 'calc(100vh - 180px)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '8px',
                 overflowY: 'auto',
                 overflowX: 'hidden',
-                paddingRight: '4px'
+                paddingRight: '4px',
+                marginBottom: 'auto'
             }}>
                 {/* Organization Section */}
-                {renderSectionHeader(Building2, 'Organization', 'organization')}
+                {renderSectionHeader(Building2, orgName === 'Cohort' ? 'Cohort' : 'Organization', 'organization')}
                 {expandedMenus.organization && !isCollapsed && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '8px' }}>
-                        {orgMenuItems.map((item, idx) => renderMenuItem(item, idx, 'org'))}
+                        {finalOrgMenuItems.map((item, idx) => renderMenuItem(item, idx, 'org'))}
                     </div>
                 )}
                 {isCollapsed && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '8px' }}>
-                        {orgMenuItems.map((item, idx) => renderMenuItem(item, idx, 'org'))}
+                        {finalOrgMenuItems.map((item, idx) => renderMenuItem(item, idx, 'org'))}
                     </div>
                 )}
 
@@ -414,15 +430,16 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
                             </div>
                         )}
 
+                        {/* Project Menu Items */}
                         {renderSectionHeader(FolderKanban, currentProject?.name || 'Project', 'project')}
                         {expandedMenus.project && !isCollapsed && (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                                {projectMenuItems.map((item, idx) => renderMenuItem(item, idx, 'proj'))}
+                                {finalProjectMenuItems.map((item, idx) => renderMenuItem(item, idx, 'proj'))}
                             </div>
                         )}
                         {isCollapsed && (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                                {projectMenuItems.map((item, idx) => renderMenuItem(item, idx, 'proj'))}
+                                {finalProjectMenuItems.map((item, idx) => renderMenuItem(item, idx, 'proj'))}
                             </div>
                         )}
                     </>
@@ -467,7 +484,16 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
                 </button>
 
                 <button
-                    onClick={() => navigate('/login')}
+                    onClick={async () => {
+                        try {
+                            sessionStorage.setItem('manual_logout', 'true');
+                            await supabase.auth.signOut();
+                        } catch (error) {
+                            console.error('Logout error:', error);
+                        } finally {
+                            window.location.href = '/login';
+                        }
+                    }}
                     style={{
                         display: 'flex',
                         alignItems: 'center',

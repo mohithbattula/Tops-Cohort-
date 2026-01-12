@@ -25,7 +25,10 @@ import ProjectAnalytics from '../../shared/ProjectAnalytics/ProjectAnalytics';
 
 const ModulePage = ({ title, type }) => {
     const { addToast } = useToast();
-    const { userId, orgId, userRole } = useUser();
+    const { userId, orgId, userRole, orgName } = useUser();
+
+    // Determine display title
+    const displayTitle = (title === 'Employees' && orgName === 'Cohort') ? 'Cohort Members' : title;
 
     // State for leave requests
     const [leaveRequests, setLeaveRequests] = useState([]);
@@ -135,53 +138,89 @@ const ModulePage = ({ title, type }) => {
                 try {
                     console.log(`Fetching employees for ${type} from Supabase...`);
 
-                    // 1. Fetch employees with team details
-                    const { data: profilesData, error: profilesError } = await supabase
-                        .from('profiles')
-                        .select(`
-                            id, 
-                            full_name, 
-                            email, 
-                            role, 
-                            department,
-                            job_title,
-                            employment_type,
-                            created_at,
-                            join_date,
-                            avatar_url
-                        `)
-                        .eq('org_id', orgId)
-                        .neq('is_hidden', true);
+                    const today = new Date().toISOString().split('T')[0];
 
+                    // Parallel Data Fetching
+                    const [
+                        { data: profilesData, error: profilesError },
+                        { data: teamMembersData, error: teamMembersError },
+                        { data: attendanceData, error: attendanceError },
+                        { data: leavesData, error: leavesError },
+                        { data: teamsData, error: teamsError }
+                    ] = await Promise.all([
+                        // 1. Fetch profiles
+                        supabase
+                            .from('profiles')
+                            .select(`
+                                id, 
+                                full_name, 
+                                email, 
+                                role, 
+                                department,
+                                job_title,
+                                employment_type,
+                                created_at,
+                                join_date,
+                                avatar_url
+                            `)
+                            .eq('org_id', orgId)
+                            .neq('is_hidden', true),
+
+                        // 2. Fetch project assignments
+                        supabase
+                            .from('project_members')
+                            .select(`
+                                user_id,
+                                project_id,
+                                role,
+                                projects:project_id (
+                                    name
+                                )
+                            `)
+                            .eq('org_id', orgId),
+
+                        // 3. Fetch TODAY'S attendance
+                        supabase
+                            .from('attendance')
+                            .select('employee_id, clock_in, clock_out, date, current_task')
+                            .eq('date', today)
+                            .eq('org_id', orgId),
+
+                        // 4. Fetch TODAY'S leaves
+                        supabase
+                            .from('leaves')
+                            .select('employee_id')
+                            .eq('status', 'approved')
+                            .eq('org_id', orgId)
+                            .lte('from_date', today)
+                            .gte('to_date', today),
+
+                        // 5. Fetch Teams
+                        supabase.from('teams').select('id, team_name').eq('org_id', orgId)
+                    ]);
+
+                    // Error Handling
                     if (profilesError) {
                         console.error('Error fetching employees:', profilesError);
-                        addToast('Failed to load employees', 'error');
-                        return;
+                        return; // Critical error, stop here
+                    }
+                    if (teamMembersError) console.error('Error fetching team members:', teamMembersError);
+                    if (attendanceError) console.error('Error fetching attendance:', attendanceError);
+                    if (teamsError) console.error("Error fetching teams:", teamsError);
+                    if (leavesError) console.error("Error fetching leaves:", leavesError);
+
+                    // Process Teams
+                    if (teamsData) {
+                        setTeamOptions(teamsData);
                     }
 
-                    // 2. Fetch project assignments from project_members table
-                    const { data: teamMembersData, error: teamMembersError } = await supabase
-                        .from('project_members')
-                        .select(`
-                            user_id,
-                            project_id,
-                            role,
-                            projects:project_id (
-                                name
-                            )
-                        `)
-                        .eq('org_id', orgId);
-
-                    if (teamMembersError) {
-                        console.error('Error fetching team members:', teamMembersError);
-                    }
-
+                    // Process Data
                     const projectMap = {};
                     if (teamMembersData) {
                         teamMembersData.forEach(member => {
                             if (!projectMap[member.user_id]) projectMap[member.user_id] = [];
                             if (member.projects?.name) {
-                                // Format role for display
+                                // Format role
                                 let roleDisplay = member.role || 'Member';
                                 if (roleDisplay === 'team_lead') roleDisplay = 'Team Lead';
                                 else if (roleDisplay === 'employee') roleDisplay = 'Employee';
@@ -195,31 +234,8 @@ const ModulePage = ({ title, type }) => {
                         });
                     }
 
-                    // 3. Fetch TODAY'S attendance records
-                    const today = new Date().toISOString().split('T')[0];
-                    const { data: attendanceData, error: attendanceError } = await supabase
-                        .from('attendance')
-                        .select('employee_id, clock_in, clock_out, date, current_task')
-                        .eq('date', today)
-                        .eq('org_id', orgId);
-
-                    // Fetch TODAY'S leaves for "On Leave" status
-                    const { data: leavesData } = await supabase
-                        .from('leaves')
-                        .select('employee_id')
-                        .eq('status', 'approved')
-                        .eq('org_id', orgId)
-                        .lte('from_date', today)
-                        .gte('to_date', today);
-
                     const leaveSet = new Set(leavesData?.map(l => l.employee_id));
 
-                    if (attendanceError) {
-                        console.error('Error fetching attendance:', attendanceError);
-                        // We continue even if attendance fails, considering everyone offline as fallback
-                    }
-
-                    // Create a map of employee_id -> attendance record for quick lookup
                     const attendanceMap = {};
                     if (attendanceData) {
                         attendanceData.forEach(record => {
@@ -227,22 +243,8 @@ const ModulePage = ({ title, type }) => {
                         });
                     }
 
-                    // 4. Fetch Teams for Dropdown
-                    const { data: teamsData, error: teamsError } = await supabase.from('teams').select('id, team_name').eq('org_id', orgId);
-                    if (teamsData) {
-                        setTeamOptions(teamsData);
-                    } else if (teamsError) {
-                        console.error("Error fetching teams:", teamsError);
-                    }
-
                     if (profilesData) {
-                        console.log('Fetched profiles:', profilesData);
-                        console.log('Fetched attendance for today:', attendanceData);
-                        console.log('Project assignments:', projectMap);
-
-                        // Transform data to match the expected format
                         const transformedEmployees = profilesData.map(emp => {
-                            // Determine real status from attendance
                             const attendance = attendanceMap[emp.id];
                             let availability = 'Offline';
                             let lastActive = 'N/A';
@@ -257,33 +259,20 @@ const ModulePage = ({ title, type }) => {
                                 }
                             }
 
-                            // Check Leave Status (Override Offline if on leave)
                             if (availability === 'Offline' && leaveSet.has(emp.id)) {
-                                availability = 'On Leave';
+                                availability = orgName === 'Cohort' ? 'Away' : 'On Leave';
                             }
 
-                            // Determine Current Task from Attendance (from user input)
                             const currentTask = (availability === 'Online' && attendance?.current_task) ? attendance.current_task :
                                 (availability === 'Online') ? 'Available' : '-';
 
                             let teamName;
                             if (Array.isArray(projectMap[emp.id]) && projectMap[emp.id].length > 0) {
-                                // Multiple projects - render each on a new line with role
                                 teamName = (
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                                         {projectMap[emp.id].map((proj, index) => (
                                             <div key={index} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                                 <span>{proj.name}</span>
-                                                <span style={{
-                                                    fontSize: '0.7rem',
-                                                    color: '#94a3b8',
-                                                    background: 'rgba(255,255,255,0.05)',
-                                                    padding: '1px 6px',
-                                                    borderRadius: '4px',
-                                                    whiteSpace: 'nowrap'
-                                                }}>
-                                                    {proj.role}
-                                                </span>
                                             </div>
                                         ))}
                                     </div>
@@ -292,7 +281,6 @@ const ModulePage = ({ title, type }) => {
                                 teamName = 'Unassigned';
                             }
 
-                            // Determine Department Display (Name matched by ID or the ID itself/legacy name)
                             const matchedDept = departments.find(d => d.id === emp.department);
                             const departmentNameDisplay = matchedDept ? matchedDept.department_name : (emp.department || 'N/A');
 
@@ -304,16 +292,13 @@ const ModulePage = ({ title, type }) => {
                                 job_title: emp.job_title,
                                 employment_type: emp.employment_type || 'Full-Time',
                                 team_id: emp.team_id,
-                                dept: teamName, // Shows Project/Team
+                                dept: teamName,
                                 department_display: departmentNameDisplay,
                                 status: 'Active',
-                                availability: availability, // Real status from DB
-                                task: currentTask, // Real task from DB
-
-                                lastActive: lastActive, // Real clock time
+                                availability: availability,
+                                task: currentTask,
+                                lastActive: lastActive,
                                 joinDate: emp.join_date ? new Date(emp.join_date).toLocaleDateString() : (emp.created_at ? new Date(emp.created_at).toLocaleDateString() : 'N/A'),
-                                performance: 'N/A',
-                                projects: projectMap[emp.id]?.length || 0,
                                 performance: 'N/A',
                                 projects: projectMap[emp.id]?.length || 0,
                                 tasksCompleted: 0,
@@ -321,16 +306,14 @@ const ModulePage = ({ title, type }) => {
                             };
                         });
 
-                        console.log('Transformed employees with real attendance:', transformedEmployees);
                         setEmployees(transformedEmployees);
-
                         if (transformedEmployees.length === 0) {
-                            addToast('No employees found in database', 'info');
+                            addToast('No employees found', 'info');
                         }
                     }
                 } catch (err) {
                     console.error('Unexpected error fetching employees:', err);
-                    addToast('An unexpected error occurred while loading employees', 'error');
+                    // Silently fail for the user, but log it
                 }
             } else if (type === 'leaves') {
                 try {
@@ -815,7 +798,7 @@ const ModulePage = ({ title, type }) => {
     const handleAction = async (action, item) => {
         if (type === 'leaves' && action === 'Apply for Leave') {
             setShowApplyLeaveModal(true);
-        } else if (type === 'workforce' && action === 'Add Employee') {
+        } else if (type === 'workforce' && (action === 'Add Employee' || action === 'Add Student')) {
             setShowAddEmployeeModal(true);
         } else if (type === 'recruitment' && action === 'Add Candidate') {
             setIsEditingCandidate(false);
@@ -1018,10 +1001,14 @@ const ModulePage = ({ title, type }) => {
         workforce: {
             columns: [
                 {
-                    header: 'Employee Name', accessor: 'name', render: (row) => (
+                    header: 'Member Name', accessor: 'name', render: (row) => (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                            <div style={{ width: '32px', height: '32px', borderRadius: '50%', backgroundColor: '#e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.8rem', fontWeight: 'bold' }}>
-                                {row.name.charAt(0)}
+                            <div style={{ width: '32px', height: '32px', borderRadius: '50%', backgroundColor: '#e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.8rem', fontWeight: 'bold', overflow: 'hidden' }}>
+                                {row.avatar_url ? (
+                                    <img src={row.avatar_url} alt={row.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                ) : (
+                                    row.name.charAt(0)
+                                )}
                             </div>
                             <div>
                                 <p style={{ fontWeight: 500 }}>{row.name}</p>
@@ -1031,8 +1018,15 @@ const ModulePage = ({ title, type }) => {
                     )
                 },
 
-                { header: 'Job Title', accessor: 'job_title' },
-                { header: 'Department', accessor: 'department_display' },
+                {
+                    header: 'Job Title',
+                    accessor: 'role',
+                    render: (row) => (
+                        <span style={{ textTransform: 'capitalize' }}>
+                            {orgName === 'Cohort' && (row.role?.toLowerCase() === 'employee' || !row.role) ? 'Student' : row.role}
+                        </span>
+                    )
+                },
                 { header: 'Project', accessor: 'dept' },
                 { header: 'Join Date', accessor: 'joinDate' },
                 {
@@ -1463,13 +1457,13 @@ const ModulePage = ({ title, type }) => {
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-secondary)', fontSize: '0.875rem', marginBottom: '4px' }}>
                         <span>Dashboard</span>
                         <span>/</span>
-                        <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>{title}</span>
+                        <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>{displayTitle}</span>
                     </div>
-                    <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>{title}</h2>
+                    <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>{displayTitle}</h2>
                 </div>
                 {(type === 'workforce' || type === 'recruitment' || type === 'policies') && (
                     <button
-                        onClick={() => handleAction(type === 'workforce' ? 'Add Employee' : type === 'recruitment' ? 'Add Candidate' : 'Add Policy')}
+                        onClick={() => handleAction(type === 'workforce' ? (orgName === 'Cohort' ? 'Add Student' : 'Add Employee') : type === 'recruitment' ? 'Add Candidate' : 'Add Policy')}
                         style={{
                             backgroundColor: 'var(--primary)',
                             color: 'white',
@@ -1483,13 +1477,13 @@ const ModulePage = ({ title, type }) => {
                         }}
                     >
                         <Plus size={20} />
-                        {type === 'workforce' ? 'Add Employee' : type === 'recruitment' ? 'Add Candidate' : 'Add Policy'}
+                        {type === 'workforce' ? (orgName === 'Cohort' ? 'Add Student' : 'Add Employee') : type === 'recruitment' ? 'Add Candidate' : 'Add Policy'}
                     </button>
                 )}
             </div>
 
             <DataTable
-                title={`${title} List`}
+                title={`${displayTitle} List`}
                 columns={config.columns}
                 data={config.data}
                 onAction={handleAction}
@@ -1578,19 +1572,21 @@ const ModulePage = ({ title, type }) => {
                 </div>
             )}
 
-            {/* Employee Details Modal */}
+            {/* Student Details Modal */}
             {showEmployeeModal && selectedEmployee && (
                 <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
                     <div style={{ backgroundColor: 'var(--surface)', borderRadius: '16px', width: '600px', maxWidth: '90%', maxHeight: '90vh', overflowY: 'auto', boxShadow: 'var(--shadow-lg)' }}>
                         {/* Header */}
                         <div style={{ padding: '24px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <h3 style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>Employee Details</h3>
+                            <h3 style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>
+                                {orgName === 'Cohort' && (selectedEmployee.role === 'employee' || !selectedEmployee.role) ? 'Student' : selectedEmployee.role ? selectedEmployee.role.charAt(0).toUpperCase() + selectedEmployee.role.slice(1) : 'Member'} Details
+                            </h3>
                             <button onClick={() => setShowEmployeeModal(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)' }}>
                                 <X size={24} />
                             </button>
                         </div>
 
-                        {/* Employee Info */}
+                        {/* Student Info */}
                         <div style={{ padding: '32px' }}>
                             {/* Profile Section */}
                             <div style={{ display: 'flex', alignItems: 'center', gap: '20px', marginBottom: '32px' }}>
@@ -1604,7 +1600,9 @@ const ModulePage = ({ title, type }) => {
                                 <div style={{ flex: 1 }}>
                                     <h4 style={{ fontSize: '1.5rem', fontWeight: 'bold', marginBottom: '4px' }}>{selectedEmployee.name}</h4>
                                     <p style={{ color: 'var(--text-secondary)', fontSize: '1rem', marginBottom: '8px' }}>
-                                        {selectedEmployee.job_title ? `${selectedEmployee.job_title} (${selectedEmployee.role})` : selectedEmployee.role}
+                                        {selectedEmployee.job_title ?
+                                            `${selectedEmployee.job_title} (${orgName === 'Cohort' && (selectedEmployee.role === 'employee' || !selectedEmployee.role) ? 'Student' : selectedEmployee.role ? selectedEmployee.role.charAt(0).toUpperCase() + selectedEmployee.role.slice(1) : ''})`
+                                            : (orgName === 'Cohort' && (selectedEmployee.role === 'employee' || !selectedEmployee.role) ? 'Student' : selectedEmployee.role ? selectedEmployee.role.charAt(0).toUpperCase() + selectedEmployee.role.slice(1) : 'N/A')}
                                     </p>
                                     <span style={{
                                         padding: '4px 12px',
@@ -1668,22 +1666,15 @@ const ModulePage = ({ title, type }) => {
                                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                                     <div style={{ padding: '16px', backgroundColor: 'var(--background)', borderRadius: '12px' }}>
                                         <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Job Title</p>
-                                        <p style={{ fontSize: '1.1rem', fontWeight: 600 }}>{selectedEmployee.job_title || 'N/A'}</p>
-                                    </div>
-                                    <div style={{ padding: '16px', backgroundColor: 'var(--background)', borderRadius: '12px' }}>
-                                        <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Employment Type</p>
                                         <p style={{ fontSize: '1.1rem', fontWeight: 600, textTransform: 'capitalize' }}>
-                                            {selectedEmployee.employment_type ? selectedEmployee.employment_type.replace('_', ' ') : 'N/A'}
+                                            {selectedEmployee.job_title || (orgName === 'Cohort' && (selectedEmployee.role?.toLowerCase() === 'employee' || !selectedEmployee.role) ? 'Student' : selectedEmployee.role) || 'N/A'}
                                         </p>
-                                    </div>
-                                    <div style={{ padding: '16px', backgroundColor: 'var(--background)', borderRadius: '12px' }}>
-                                        <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Department</p>
-                                        <p style={{ fontSize: '1.1rem', fontWeight: 600 }}>{selectedEmployee.department_display || 'N/A'}</p>
                                     </div>
                                     <div style={{ padding: '16px', backgroundColor: 'var(--background)', borderRadius: '12px' }}>
                                         <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Project</p>
                                         <p style={{ fontSize: '1.1rem', fontWeight: 600 }}>{selectedEmployee.dept}</p>
                                     </div>
+
                                 </div>
                             </div>
 
@@ -1740,24 +1731,7 @@ const ModulePage = ({ title, type }) => {
                                 </div>
                             )}
 
-                            {/* Performance Metrics */}
-                            <div style={{ marginTop: '48px' }}>
-                                <h5 style={{ fontSize: '1rem', fontWeight: 'bold', marginBottom: '16px', color: 'var(--text-primary)' }}>Performance Metrics</h5>
-                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
-                                    <div style={{ padding: '16px', backgroundColor: '#dcfce7', borderRadius: '12px', textAlign: 'center' }}>
-                                        <p style={{ fontSize: '0.75rem', color: '#166534', marginBottom: '4px', fontWeight: 600 }}>PERFORMANCE</p>
-                                        <p style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#166534' }}>{selectedEmployee.performance || 'N/A'}</p>
-                                    </div>
-                                    <div style={{ padding: '16px', backgroundColor: '#e0f2fe', borderRadius: '12px', textAlign: 'center' }}>
-                                        <p style={{ fontSize: '0.75rem', color: '#075985', marginBottom: '4px', fontWeight: 600 }}>PROJECTS</p>
-                                        <p style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#075985' }}>{selectedEmployee.projects || 0}</p>
-                                    </div>
-                                    <div style={{ padding: '16px', backgroundColor: '#fef3c7', borderRadius: '12px', textAlign: 'center' }}>
-                                        <p style={{ fontSize: '0.75rem', color: '#b45309', marginBottom: '4px', fontWeight: 600 }}>TASKS DONE</p>
-                                        <p style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#b45309' }}>{selectedEmployee.tasksCompleted || 0}</p>
-                                    </div>
-                                </div>
-                            </div>
+
                         </div>
 
                         {/* Footer */}
@@ -1945,6 +1919,7 @@ const ModulePage = ({ title, type }) => {
                 isOpen={showAddEmployeeModal}
                 onClose={() => setShowAddEmployeeModal(false)}
                 orgId={orgId}
+                orgName={orgName}
                 onSuccess={async () => {
                     addToast('Employee added successfully', 'success');
                     setShowAddEmployeeModal(false);
@@ -2157,6 +2132,7 @@ const ModulePage = ({ title, type }) => {
                 }}
                 employee={selectedEmployeeForEdit}
                 orgId={orgId}
+                orgName={orgName}
                 onSuccess={async () => {
                     addToast('Employee updated successfully', 'success');
                     // Refresh employees list
@@ -2279,10 +2255,10 @@ const ModulePage = ({ title, type }) => {
                             </button>
                         </div>
 
-                        {/* Employee Info */}
+                        {/* Student Info */}
                         <div style={{ marginBottom: '32px', padding: '20px', backgroundColor: '#f8fafc', borderRadius: '12px' }}>
                             <h4 style={{ fontSize: '1.1rem', fontWeight: 'bold', marginBottom: '16px', color: 'var(--text-primary)' }}>
-                                Employee Information
+                                Student Information
                             </h4>
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                                 <div>

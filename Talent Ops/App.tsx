@@ -1,11 +1,12 @@
 import React from 'react';
+
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { NewLandingPage } from './components/pages/NewLandingPage';
 import { LoginPage } from './components/pages/LoginPage';
 import { ExecutiveDashboard } from './components/pages/ExecutiveDashboard';
 import { ManagerDashboard } from './components/pages/ManagerDashboard';
 import { TeamLeadDashboard } from './components/pages/TeamLeadDashboard';
-import { EmployeeDashboard } from './components/pages/EmployeeDashboard';
+import { StudentDashboard } from './components/pages/StudentDashboard';
 import { ForgotPasswordPage } from './components/pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './components/pages/ResetPasswordPage';
 
@@ -15,39 +16,29 @@ import { supabase } from './lib/supabaseClient';
 function App() {
     useEffect(() => {
         const checkConnection = async () => {
-            console.log('=== Supabase Connection Check ===');
-            console.log('URL:', import.meta.env.VITE_SUPABASE_URL);
-            console.log('Key (first 20 chars):', import.meta.env.VITE_SUPABASE_ANON_KEY?.substring(0, 20));
-
-            // Check session
-            const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-            if (sessionError) {
-                console.error('❌ Supabase session error:', sessionError);
-            } else {
-                console.log('✅ Supabase connected successfully. Session:', sessionData);
+            const { data: { session } } = await supabase.auth.getSession();
+            if (session) {
+                console.log('✅ Active session:', session.user.email);
             }
-
-            // Test profiles table access
-            try {
-                const { data: profilesData, error: profilesError } = await supabase
-                    .from('profiles')
-                    .select('id, full_name, email')
-                    .limit(5);
-
-                if (profilesError) {
-                    console.error('❌ Error accessing profiles table:', profilesError);
-                } else {
-                    console.log('✅ Profiles table accessible. Sample data:', profilesData);
-                    console.log(`Found ${profilesData?.length || 0} profiles`);
-                }
-            } catch (err) {
-                console.error('❌ Unexpected error testing profiles:', err);
-            }
-
-            console.log('=== End Connection Check ===');
         };
 
         checkConnection();
+
+        // Global session monitoring
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+            if (event === 'SIGNED_OUT') {
+                const isManualLogout = sessionStorage.getItem('manual_logout') === 'true';
+                if (!isManualLogout) {
+                    // Redirect to login with session_expired flag if on dashboard
+                    if (window.location.pathname.includes('-dashboard')) {
+                        window.location.href = '/login?session_expired=true';
+                    }
+                }
+                sessionStorage.removeItem('manual_logout');
+            }
+        });
+
+        return () => subscription.unsubscribe();
     }, []);
 
     return (
@@ -58,7 +49,7 @@ function App() {
                 <Route path="/executive-dashboard/*" element={<ExecutiveDashboard />} />
                 <Route path="/manager-dashboard/*" element={<ManagerDashboard />} />
                 <Route path="/teamlead-dashboard/*" element={<TeamLeadDashboard />} />
-                <Route path="/employee-dashboard/*" element={<EmployeeDashboard />} />
+                <Route path="/student-dashboard/*" element={<StudentDashboard />} />
                 <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                 <Route path="/reset-password" element={<ResetPasswordPage />} />
             </Routes>

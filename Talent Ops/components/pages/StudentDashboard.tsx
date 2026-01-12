@@ -27,7 +27,7 @@ import TeamPerformance from '../employee/pages/TeamPerformance';
 import RoleGuard from '../shared/RoleGuard';
 import '../employee/index.css';
 
-export const EmployeeDashboard = () => {
+export const StudentDashboard = () => {
     return (
         <RoleGuard allowedRoles={['employee']}>
             <UserProvider>

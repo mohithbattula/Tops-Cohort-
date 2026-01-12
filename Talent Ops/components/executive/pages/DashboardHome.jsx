@@ -12,7 +12,7 @@ import NotesTile from '../../shared/NotesTile';
 
 const DashboardHome = () => {
     const { addToast } = useToast();
-    const { userName } = useUser();
+    const { userName, orgName } = useUser();
     const navigate = useNavigate();
 
     // Helper to format date as YYYY-MM-DD for comparison (Local Time)
@@ -94,7 +94,7 @@ const DashboardHome = () => {
                         activeCount = attendanceData.filter(a => a.clock_in && !a.clock_out).length;
                     }
 
-                    const absentCount = leavesData ? leavesData.length : 0;
+                    const absentCount = (orgName === 'Cohort' || !leavesData) ? 0 : leavesData.length;
 
                     setEmployeeStats({
                         total: employees.length,
@@ -194,26 +194,34 @@ const DashboardHome = () => {
 
                         // Calculate Project Performance
                         const projectTasks = tasks.filter(t => projectEmployeeIds.includes(t.assigned_to));
-                        const completedTasks = projectTasks.filter(t => ['completed', 'done'].includes(t.status?.toLowerCase())).length;
-                        const totalTasks = projectTasks.length;
 
-                        const performance = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
+                        const completedCount = projectTasks.filter(t => ['completed', 'done'].includes(t.status?.toLowerCase())).length;
+                        const inProgressCount = projectTasks.filter(t => ['in_progress', 'in progress'].includes(t.status?.toLowerCase())).length;
+                        const pendingCount = projectTasks.filter(t => ['pending', 'to_do', 'to do'].includes(t.status?.toLowerCase())).length;
+
+                        const totalTasks = projectTasks.length;
+                        const performance = totalTasks > 0 ? Math.round((completedCount / totalTasks) * 100) : 0;
 
                         let status = 'Steady';
                         let color = '#3b82f6'; // blue
+                        let badgeBg = '#dbeafe'; // light blue
 
                         if (performance >= 80) {
                             status = 'Excellent';
                             color = '#15803d'; // green
+                            badgeBg = '#dcfce7';
                         } else if (performance >= 50) {
                             status = 'Good';
                             color = '#0ea5e9'; // light blue
+                            badgeBg = '#e0f2fe';
                         } else if (performance > 0 && performance < 50) {
                             status = 'Needs Improvement';
-                            color = '#dc2626'; // red
+                            color = '#b91c1c'; // red
+                            badgeBg = '#fee2e2';
                         } else {
                             status = 'No Activity';
                             color = '#94a3b8'; // gray
+                            badgeBg = '#f1f5f9';
                         }
 
                         return {
@@ -221,9 +229,12 @@ const DashboardHome = () => {
                             name: project.name,
                             count: projectEmployees.length,
                             performance: performance,
-                            projects: Math.floor(Math.random() * 10) + 5, // Placeholder
+                            completedCount,
+                            inProgressCount,
+                            pendingCount,
                             status: status,
-                            color: color
+                            color: color,
+                            badgeBg: badgeBg
                         };
                     });
                     setTeamAnalytics(analytics);
@@ -328,7 +339,7 @@ const DashboardHome = () => {
                     {getGreeting()}, <span style={{ color: 'var(--accent)' }}>{userName}</span>
                 </h1>
                 <p style={{ color: '#64748b', fontSize: '1rem' }}>
-                    Talent Ops wishes you a good and productive day. {employeeStats.active} employees active today. You have {filteredTimeline.length} events on {selectedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.
+                    Wish you a good and productive day. {employeeStats.active} employees active today. You have {filteredTimeline.length} events on {selectedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.
                 </p>
             </div>
 
@@ -369,10 +380,12 @@ const DashboardHome = () => {
                                     <span style={{ fontSize: '2.5rem', fontWeight: 'bold', color: '#000', textShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>{employeeStats.active}</span>
                                     <p style={{ fontSize: '1.1rem', fontWeight: 'bold', color: '#000' }}>Active</p>
                                 </div>
-                                <div style={{ paddingTop: '12px' }}>
-                                    <span style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#854d0e' }}>{employeeStats.absent}</span>
-                                    <p style={{ fontSize: '0.9rem', fontWeight: '600', color: '#854d0e' }}>Absent</p>
-                                </div>
+                                {orgName !== 'Cohort' && (
+                                    <div style={{ paddingTop: '12px' }}>
+                                        <span style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#854d0e' }}>{employeeStats.absent}</span>
+                                        <p style={{ fontSize: '0.9rem', fontWeight: '600', color: '#854d0e' }}>Absent</p>
+                                    </div>
+                                )}
                                 <div style={{ paddingTop: '12px' }}>
                                     <span style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#854d0e' }}>{employeeStats.offline}</span>
                                     <p style={{ fontSize: '0.9rem', fontWeight: '600', color: '#854d0e' }}>Offline</p>
@@ -427,38 +440,66 @@ const DashboardHome = () => {
 
                     {/* Team Analytics Card (Green) - Moved to Bottom, Full Width */}
                     <div style={{ backgroundColor: '#bbf7d0', borderRadius: '24px', padding: '24px', display: 'flex', flexDirection: 'column', minHeight: '200px' }}>
-                        <h3 style={{ fontSize: '1.1rem', fontWeight: 'bold', color: '#14532d', marginBottom: '16px' }}>Project Wise Status:</h3>
+                        <h3 style={{ fontSize: '1.2rem', fontWeight: 'bold', color: '#14532d', marginBottom: '20px' }}>Project Wise Status:</h3>
 
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                             {teamAnalytics.map((team) => (
                                 <div
                                     key={team.id}
                                     onClick={() => navigate('/executive-dashboard/analytics', { state: { teamId: team.id } })}
                                     style={{
+                                        backgroundColor: 'rgba(255, 255, 255, 0.6)',
+                                        borderRadius: '16px',
+                                        padding: '16px 20px',
                                         cursor: 'pointer',
+                                        transition: 'all 0.2s ease',
+                                        border: '1px solid rgba(255, 255, 255, 0.4)',
                                         display: 'flex',
-                                        justifyContent: 'space-between',
-                                        alignItems: 'center',
-                                        padding: '12px 16px',
-                                        backgroundColor: 'rgba(255,255,255,0.4)',
-                                        borderRadius: '12px',
-                                        transition: 'transform 0.2s'
+                                        flexDirection: 'column',
+                                        gap: '12px'
                                     }}
-                                    onMouseEnter={(e) => e.currentTarget.style.transform = 'translateX(4px)'}
-                                    onMouseLeave={(e) => e.currentTarget.style.transform = 'translateX(0)'}
+                                    onMouseEnter={(e) => {
+                                        e.currentTarget.style.transform = 'translateY(-2px)';
+                                        e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.9)';
+                                        e.currentTarget.style.boxShadow = '0 4px 6px -1px rgba(0, 0, 0, 0.05)';
+                                    }}
+                                    onMouseLeave={(e) => {
+                                        e.currentTarget.style.transform = 'translateY(0)';
+                                        e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.6)';
+                                        e.currentTarget.style.boxShadow = 'none';
+                                    }}
                                 >
-                                    <span style={{ fontWeight: 'bold', color: '#14532d' }}>{team.name}</span>
-                                    <span style={{
-                                        fontSize: '0.75rem',
-                                        fontWeight: 'bold',
-                                        color: team.color,
-                                        backgroundColor: '#fff',
-                                        padding: '4px 8px',
-                                        borderRadius: '12px',
-                                        boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
-                                    }}>
-                                        {team.status}
-                                    </span>
+                                    {/* Header: Name + Badge */}
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                        <h4 style={{ fontSize: '1rem', fontWeight: 'bold', color: '#14532d' }}>{team.name}</h4>
+                                        <span style={{
+                                            fontSize: '0.75rem',
+                                            fontWeight: 'bold',
+                                            color: team.color,
+                                            backgroundColor: '#fff',
+                                            padding: '6px 16px',
+                                            borderRadius: '999px',
+                                            boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
+                                        }}>
+                                            {team.status}
+                                        </span>
+                                    </div>
+
+                                    {/* Stats Row */}
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '24px', fontSize: '0.85rem', color: '#4b5563', flexWrap: 'wrap' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                            <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#22c55e' }}></div>
+                                            <span>Completed: <span style={{ fontWeight: '600', color: '#1f2937' }}>{team.completedCount}</span></span>
+                                        </div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                            <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#3b82f6' }}></div>
+                                            <span>In Progress: <span style={{ fontWeight: '600', color: '#1f2937' }}>{team.inProgressCount}</span></span>
+                                        </div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                            <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#f59e0b' }}></div>
+                                            <span>Pending: <span style={{ fontWeight: '600', color: '#1f2937' }}>{team.pendingCount}</span></span>
+                                        </div>
+                                    </div>
                                 </div>
                             ))}
                         </div>

@@ -26,12 +26,14 @@ import {
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useProject } from '../../context/ProjectContext';
 import { useMessages } from '../../../shared/context/MessageContext';
+import { useUser } from '../../context/UserContext';
 
 const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => {
     const navigate = useNavigate();
     const location = useLocation();
     const { currentProject, setCurrentProject, userProjects, projectRole } = useProject();
     const { unreadCount } = useMessages();
+    const { orgName } = useUser();
 
     const [expandedMenus, setExpandedMenus] = useState({
         organization: true,
@@ -49,55 +51,67 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
 
     // Organization-level menu items (same for all roles)
     const orgMenuItems = [
-        { icon: LayoutDashboard, label: 'Dashboard', path: '/employee-dashboard/dashboard' },
-        { icon: UserCheck, label: 'My Attendance', path: '/employee-dashboard/team-status' },
-        { icon: CalendarOff, label: 'Leaves', path: '/employee-dashboard/leaves' },
-        { icon: Receipt, label: 'Payslip', path: '/employee-dashboard/payslips' },
-        { icon: FileText, label: 'Policies', path: '/employee-dashboard/policies' },
-        { icon: Megaphone, label: 'Announcements', path: '/employee-dashboard/announcements' },
-        { icon: MessageCircle, label: 'Messages', path: '/employee-dashboard/messages' },
-        { icon: Network, label: 'Org Hierarchy', path: '/employee-dashboard/org-hierarchy' },
-        { icon: Ticket, label: 'Raise a Ticket', path: '/employee-dashboard/raise-ticket' },
+        { icon: LayoutDashboard, label: 'Dashboard', path: '/student-dashboard/dashboard' },
+        { icon: UserCheck, label: 'My Attendance', path: '/student-dashboard/team-status' },
+        { icon: CalendarOff, label: 'Leaves', path: '/student-dashboard/leaves' },
+        { icon: Receipt, label: 'Payslip', path: '/student-dashboard/payslips' },
+        { icon: FileText, label: 'Policies', path: '/student-dashboard/policies' },
+        { icon: Megaphone, label: 'Announcements', path: '/student-dashboard/announcements' },
+        { icon: MessageCircle, label: 'Messages', path: '/student-dashboard/messages' },
+        { icon: Network, label: 'Org Hierarchy', path: '/student-dashboard/org-hierarchy' },
+        { icon: Ticket, label: 'Raise a Ticket', path: '/student-dashboard/raise-ticket' },
     ];
 
     // Role-based project menu configurations
     const projectMenusByRole = {
         consultant: [
-            { icon: Users, label: 'Project', path: '/employee-dashboard/employees' },
-            { icon: Users, label: 'Team Members', path: '/employee-dashboard/team-members' },
-            { icon: ListTodo, label: 'My Tasks', path: '/employee-dashboard/my-tasks' },
-            { icon: BarChart2, label: 'Analytics', path: '/employee-dashboard/analytics' },
-            { icon: Network, label: 'Hierarchy', path: '/employee-dashboard/project-hierarchy' },
+            { icon: Users, label: 'Project', path: '/student-dashboard/employees' },
+            { icon: Users, label: 'Team Members', path: '/student-dashboard/team-members' },
+            { icon: ListTodo, label: 'My Tasks', path: '/student-dashboard/my-tasks' },
+            { icon: BarChart2, label: 'Analytics', path: '/student-dashboard/analytics' },
+            { icon: Network, label: 'Hierarchy', path: '/student-dashboard/project-hierarchy' },
         ],
         employee: [
-            { icon: Users, label: 'Project', path: '/employee-dashboard/employees' },
-            { icon: Users, label: 'Team Members', path: '/employee-dashboard/team-members' },
-            { icon: ListTodo, label: 'My Tasks', path: '/employee-dashboard/my-tasks' },
-            { icon: BarChart2, label: 'Analytics', path: '/employee-dashboard/analytics' },
-            { icon: Network, label: 'Hierarchy', path: '/employee-dashboard/project-hierarchy' },
+            { icon: Users, label: 'Project', path: '/student-dashboard/employees' },
+            { icon: Users, label: 'Team Members', path: '/student-dashboard/team-members' },
+            { icon: ListTodo, label: 'My Tasks', path: '/student-dashboard/my-tasks' },
+            { icon: BarChart2, label: 'Analytics', path: '/student-dashboard/analytics' },
+            { icon: Network, label: 'Hierarchy', path: '/student-dashboard/project-hierarchy' },
         ],
         team_lead: [
-            { icon: Users, label: 'My Project', path: '/employee-dashboard/employees' },
-            { icon: Users, label: 'Team Members', path: '/employee-dashboard/team-members' },
-            { icon: ClipboardCheck, label: 'My Tasks', path: '/employee-dashboard/my-tasks' },
-            { icon: ListTodo, label: 'Team Tasks', path: '/employee-dashboard/team-tasks' },
-            { icon: TrendingUp, label: 'Performance', path: '/employee-dashboard/performance' },
-            { icon: BarChart2, label: 'Analytics', path: '/employee-dashboard/analytics' },
-            { icon: Network, label: 'Hierarchy', path: '/employee-dashboard/project-hierarchy' },
+            { icon: Users, label: 'My Project', path: '/student-dashboard/employees' },
+            { icon: Users, label: 'Team Members', path: '/student-dashboard/team-members' },
+            { icon: ClipboardCheck, label: 'My Tasks', path: '/student-dashboard/my-tasks' },
+            { icon: ListTodo, label: 'Team Tasks', path: '/student-dashboard/team-tasks' },
+            { icon: TrendingUp, label: 'Performance', path: '/student-dashboard/performance' },
+            { icon: BarChart2, label: 'Analytics', path: '/student-dashboard/analytics' },
+            { icon: Network, label: 'Hierarchy', path: '/student-dashboard/project-hierarchy' },
         ],
         manager: [
-            { icon: Users, label: 'Project', path: '/employee-dashboard/employees' },
-            { icon: Users, label: 'Team Members', path: '/employee-dashboard/team-members' },
-            { icon: ClipboardCheck, label: 'My Tasks', path: '/employee-dashboard/my-tasks' },
-            { icon: ListTodo, label: 'Team Tasks', path: '/employee-dashboard/team-tasks' },
-            { icon: TrendingUp, label: 'Performance', path: '/employee-dashboard/performance' },
-            { icon: BarChart2, label: 'Analytics', path: '/employee-dashboard/analytics' },
-            { icon: Network, label: 'Hierarchy', path: '/employee-dashboard/project-hierarchy' },
+            { icon: Users, label: 'Project', path: '/student-dashboard/employees' },
+            { icon: Users, label: 'Team Members', path: '/student-dashboard/team-members' },
+            { icon: ClipboardCheck, label: 'My Tasks', path: '/student-dashboard/my-tasks' },
+            { icon: ListTodo, label: 'Team Tasks', path: '/student-dashboard/team-tasks' },
+            { icon: TrendingUp, label: 'Performance', path: '/student-dashboard/performance' },
+            { icon: BarChart2, label: 'Analytics', path: '/student-dashboard/analytics' },
+            { icon: Network, label: 'Hierarchy', path: '/student-dashboard/project-hierarchy' },
         ]
     };
 
     // Get menu items based on current project role
     const projectMenuItems = projectMenusByRole[projectRole] || projectMenusByRole.consultant;
+
+    // Filter for Cohort Organization
+    let finalOrgMenuItems = orgMenuItems;
+    let finalProjectMenuItems = projectMenuItems;
+
+    if (orgName?.trim() === 'Cohort') {
+        const excluded = ['Leaves', 'Payslip', 'Policies', 'My Attendance', 'Raise a Ticket'];
+        finalOrgMenuItems = orgMenuItems.filter(item => !excluded.includes(item.label));
+        // Project items for Employee match the request, so no filtering needed, 
+        // but we'll assign it to ensure consistency if we wanted to filter later.
+        finalProjectMenuItems = projectMenuItems;
+    }
 
     // Role badge colors
     const getRoleBadge = (role) => {
@@ -283,24 +297,25 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
 
             {/* Scrollable Nav */}
             <nav style={{
-                flex: 1,
+                maxHeight: 'calc(100vh - 180px)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '8px',
                 overflowY: 'auto',
                 overflowX: 'hidden',
-                paddingRight: '4px'
+                paddingRight: '4px',
+                marginBottom: 'auto'
             }} className="no-scrollbar">
                 {/* Organization Section */}
-                {renderSectionHeader(Building2, 'Organization', 'organization')}
+                {renderSectionHeader(Building2, orgName === 'Cohort' ? 'Cohort' : 'Organization', 'organization')}
                 {expandedMenus.organization && !isCollapsed && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '8px' }}>
-                        {orgMenuItems.map((item, idx) => renderMenuItem(item, idx, 'org'))}
+                        {finalOrgMenuItems.map((item, idx) => renderMenuItem(item, idx, 'org'))}
                     </div>
                 )}
                 {isCollapsed && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '8px' }}>
-                        {orgMenuItems.map((item, idx) => renderMenuItem(item, idx, 'org'))}
+                        {finalOrgMenuItems.map((item, idx) => renderMenuItem(item, idx, 'org'))}
                     </div>
                 )}
 
@@ -422,12 +437,12 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
                         {renderSectionHeader(FolderKanban, currentProject?.name || 'Project', 'project')}
                         {expandedMenus.project && !isCollapsed && (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                                {projectMenuItems.map((item, idx) => renderMenuItem(item, idx, 'proj'))}
+                                {finalProjectMenuItems.map((item, idx) => renderMenuItem(item, idx, 'proj'))}
                             </div>
                         )}
                         {isCollapsed && (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                                {projectMenuItems.map((item, idx) => renderMenuItem(item, idx, 'proj'))}
+                                {finalProjectMenuItems.map((item, idx) => renderMenuItem(item, idx, 'proj'))}
                             </div>
                         )}
                     </>
@@ -437,7 +452,7 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
             {/* Logout */}
             <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '12px', marginTop: '12px' }}>
                 <button
-                    onClick={() => navigate('/employee-dashboard/settings')}
+                    onClick={() => navigate('/student-dashboard/settings')}
                     style={{
                         display: 'flex',
                         alignItems: 'center',
@@ -448,20 +463,20 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
                         width: '100%',
                         border: 'none',
                         cursor: 'pointer',
-                        background: location.pathname === '/employee-dashboard/settings' ? '#7C3AED' : 'transparent',
-                        color: location.pathname === '/employee-dashboard/settings' ? 'white' : 'rgba(255,255,255,0.7)',
+                        background: location.pathname === '/student-dashboard/settings' ? '#7C3AED' : 'transparent',
+                        color: location.pathname === '/student-dashboard/settings' ? 'white' : 'rgba(255,255,255,0.7)',
                         fontWeight: 600,
                         fontSize: '0.9rem',
                         marginBottom: '8px'
                     }}
                     onMouseEnter={(e) => {
-                        if (location.pathname !== '/employee-dashboard/settings') {
+                        if (location.pathname !== '/student-dashboard/settings') {
                             e.currentTarget.style.background = 'rgba(255,255,255,0.1)';
                             e.currentTarget.style.color = 'white';
                         }
                     }}
                     onMouseLeave={(e) => {
-                        if (location.pathname !== '/employee-dashboard/settings') {
+                        if (location.pathname !== '/student-dashboard/settings') {
                             e.currentTarget.style.background = 'transparent';
                             e.currentTarget.style.color = 'rgba(255,255,255,0.7)';
                         }
@@ -472,7 +487,16 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
                 </button>
 
                 <button
-                    onClick={() => navigate('/login')}
+                    onClick={async () => {
+                        try {
+                            sessionStorage.setItem('manual_logout', 'true');
+                            await supabase.auth.signOut();
+                        } catch (error) {
+                            console.error('Logout error:', error);
+                        } finally {
+                            window.location.href = '/login';
+                        }
+                    }}
                     style={{
                         display: 'flex',
                         alignItems: 'center',

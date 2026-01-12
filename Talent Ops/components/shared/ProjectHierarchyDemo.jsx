@@ -589,57 +589,59 @@ const ProjectHierarchyDemo = ({ isEditingEnabled = false }) => {
                 </div>
 
                 {/* Level 2: Project Leads */}
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', position: 'relative' }}>
-                    {selectedProject.leads.length > 0 ? (
-                        <>
-                            {/* Horizontal Bar */}
-                            {selectedProject.leads.length > 1 && (
-                                <div style={{
-                                    position: 'absolute',
-                                    top: `-${halfGap}px`,
-                                    left: '50%',
-                                    transform: 'translateX(-50%)',
-                                    width: `${(selectedProject.leads.length - 1) * (cardWidth + gap)}px`,
-                                    height: '2px',
-                                    backgroundColor: '#cbd5e1'
-                                }} />
-                            )}
+                {(selectedProject.leads.length > 0 || selectedProject.staff.length === 0) && (
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', position: 'relative' }}>
+                        {selectedProject.leads.length > 0 ? (
+                            <>
+                                {/* Horizontal Bar */}
+                                {selectedProject.leads.length > 1 && (
+                                    <div style={{
+                                        position: 'absolute',
+                                        top: `-${halfGap}px`,
+                                        left: '50%',
+                                        transform: 'translateX(-50%)',
+                                        width: `${(selectedProject.leads.length - 1) * (cardWidth + gap)}px`,
+                                        height: '2px',
+                                        backgroundColor: '#cbd5e1'
+                                    }} />
+                                )}
 
-                            <div style={{ display: 'flex', gap: `${gap}px`, position: 'relative', zIndex: 2 }}>
-                                {selectedProject.leads.map(lead => (
-                                    <div key={lead.id} style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                                        {/* Up Line to Bar */}
-                                        <div style={{ position: 'absolute', top: `-${halfGap}px`, left: '50%', width: '2px', height: `${halfGap}px`, backgroundColor: '#cbd5e1', transform: 'translateX(-1px)' }}></div>
+                                <div style={{ display: 'flex', gap: `${gap}px`, position: 'relative', zIndex: 2 }}>
+                                    {selectedProject.leads.map(lead => (
+                                        <div key={lead.id} style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                                            {/* Up Line to Bar */}
+                                            <div style={{ position: 'absolute', top: `-${halfGap}px`, left: '50%', width: '2px', height: `${halfGap}px`, backgroundColor: '#cbd5e1', transform: 'translateX(-1px)' }}></div>
 
-                                        <NodeCard
-                                            title={lead.full_name}
-                                            subtitle="Team Lead"
-                                            color="#f97316"
-                                            onClick={() => setSelectedEmployee(lead)}
-                                            showActions={isEditingEnabled}
-                                            member={lead}
-                                        />
+                                            <NodeCard
+                                                title={lead.full_name}
+                                                subtitle="Team Lead"
+                                                color="#f97316"
+                                                onClick={() => setSelectedEmployee(lead)}
+                                                showActions={isEditingEnabled}
+                                                member={lead}
+                                            />
 
-                                        {/* Down Line to Employees */}
-                                        {selectedProject.staff.length > 0 && (
-                                            <div style={{
-                                                position: 'absolute',
-                                                bottom: `-${halfGap}px`,
-                                                left: '50%',
-                                                width: '2px',
-                                                height: `${halfGap}px`,
-                                                backgroundColor: '#cbd5e1',
-                                                transform: 'translateX(-1px)'
-                                            }}></div>
-                                        )}
-                                    </div>
-                                ))}
-                            </div>
-                        </>
-                    ) : (
-                        <div style={{ padding: '10px', border: '1px dashed #cbd5e1', borderRadius: '8px', color: '#94a3b8' }}>No Project Lead</div>
-                    )}
-                </div>
+                                            {/* Down Line to Employees */}
+                                            {selectedProject.staff.length > 0 && (
+                                                <div style={{
+                                                    position: 'absolute',
+                                                    bottom: `-${halfGap}px`,
+                                                    left: '50%',
+                                                    width: '2px',
+                                                    height: `${halfGap}px`,
+                                                    backgroundColor: '#cbd5e1',
+                                                    transform: 'translateX(-1px)'
+                                                }}></div>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            </>
+                        ) : (
+                            <div style={{ padding: '10px', border: '1px dashed #cbd5e1', borderRadius: '8px', color: '#94a3b8' }}>No Project Lead</div>
+                        )}
+                    </div>
+                )}
 
                 {/* Level 3: Employees */}
                 {selectedProject.staff.length > 0 && (
@@ -666,7 +668,7 @@ const ProjectHierarchyDemo = ({ isEditingEnabled = false }) => {
 
                                     <NodeCard
                                         title={emp.full_name}
-                                        subtitle="Employee"
+                                        subtitle="Student"
                                         color="#10b981"
                                         onClick={() => setSelectedEmployee(emp)}
                                         showActions={isEditingEnabled}
@@ -854,7 +856,7 @@ const ProjectHierarchyDemo = ({ isEditingEnabled = false }) => {
                                                     <div style={{ position: 'absolute', top: '-20px', left: '50%', height: '20px', width: '2px', backgroundColor: '#cbd5e1', transform: 'translateX(-50%)' }}></div>
                                                     <NodeCard
                                                         title={emp.full_name}
-                                                        subtitle="Employee"
+                                                        subtitle="Student"
                                                         color="#10b981"
                                                         onClick={() => setSelectedEmployee(emp)}
                                                     />

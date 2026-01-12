@@ -8,6 +8,7 @@ import AnnouncementPopup from '../../../shared/AnnouncementPopup';
 import { supabase } from '../../../../lib/supabaseClient';
 import { useToast } from '../../context/ToastContext';
 import { MessageProvider } from '../../../shared/context/MessageContext';
+import NotificationBanner from '../../../shared/NotificationBanner';
 
 const Layout = ({ children }) => {
     const [isCollapsed, setIsCollapsed] = React.useState(false);
@@ -45,7 +46,34 @@ const Layout = ({ children }) => {
                 },
                 (payload) => {
                     console.log('Real-time notification received:', payload);
-                    // setShowLoginSummary(true);
+                    if (payload.new && payload.new.message) {
+                        // Fetch sender details
+                        const fetchSenderAndShowToast = async () => {
+                            const { data: senderData } = await supabase
+                                .from('profiles')
+                                .select('full_name, avatar_url')
+                                .eq('id', payload.new.sender_id)
+                                .single();
+
+                            const senderName = senderData ? senderData.full_name : 'Unknown';
+                            const senderAvatar = senderData ? senderData.avatar_url : null;
+
+                            addToast(
+                                null,
+                                'custom',
+                                10000,
+                                <NotificationBanner
+                                    senderId={payload.new.sender_id}
+                                    senderName={senderName}
+                                    senderAvatar={senderAvatar}
+                                    message={payload.new.message}
+                                    conversationId={payload.new.conversation_id}
+                                    currentUserId={userId}
+                                />
+                            );
+                        };
+                        fetchSenderAndShowToast();
+                    }
                 }
             )
             .subscribe();
@@ -64,7 +92,7 @@ const Layout = ({ children }) => {
     // Removed auto-collapse timer
 
     return (
-        <MessageProvider addToast={addToast}>
+        <MessageProvider>
             <div style={{ display: 'flex', minHeight: '100vh' }}>
                 <Sidebar
                     isCollapsed={isCollapsed}

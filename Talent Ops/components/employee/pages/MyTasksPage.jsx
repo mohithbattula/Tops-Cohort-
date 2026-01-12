@@ -126,8 +126,12 @@ const MyTasksPage = () => {
 
                 setUploadProgress(70);
 
-                const { data: urlData } = supabase.storage.from('task-proofs').getPublicUrl(filePath);
-                proofUrl = urlData?.publicUrl || filePath;
+                const { data: urlData, error: urlError } = supabase.storage.from('task-proofs').getPublicUrl(filePath);
+                if (urlError) {
+                    console.error('Error getting public URL:', urlError);
+                } else {
+                    proofUrl = urlData?.publicUrl || filePath;
+                }
 
                 setUploadProgress(85);
             }

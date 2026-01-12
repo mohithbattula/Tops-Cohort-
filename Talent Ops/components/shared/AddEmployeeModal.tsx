@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { X, Eye, EyeOff } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
+import { createClient } from '@supabase/supabase-js';
 
 interface AddEmployeeModalProps {
     isOpen: boolean;
     onClose: () => void;
     onSuccess: () => void;
     orgId: string;
+    orgName?: string;
 }
 
 interface Team {
@@ -24,7 +26,7 @@ interface Department {
     department_name: string;
 }
 
-export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({ isOpen, onClose, onSuccess, orgId }) => {
+export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({ isOpen, onClose, onSuccess, orgId, orgName }) => {
     console.log('🔵 AddEmployeeModal rendered, isOpen:', isOpen);
     const [loading, setLoading] = useState(false);
     const [projects, setProjects] = useState<Project[]>([]);
@@ -72,18 +74,46 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({ isOpen, onCl
     };
 
     const fetchProjects = async () => {
-        console.log('Fetching projects...');
-        const { data, error } = await supabase
-            .from('projects')
-            .select('id, name')
-            .eq('org_id', orgId)
-            .order('name');
+        console.log('Fetching projects for restricted access...');
+        try {
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) return;
 
-        if (error) {
-            console.error('Error fetching projects:', error);
-        } else {
-            console.log('Projects fetched:', data);
-            setProjects(data || []);
+            const { data: profile } = await supabase
+                .from('profiles')
+                .select('role')
+                .eq('id', user.id)
+                .single();
+
+            if (profile?.role === 'manager') {
+                console.log('User is manager, fetching only assigned projects');
+                const { data: memberships, error: memberError } = await supabase
+                    .from('project_members')
+                    .select('project:projects(id, name)')
+                    .eq('user_id', user.id)
+                    .eq('org_id', orgId);
+
+                if (memberError) throw memberError;
+
+                const managerProjects = memberships
+                    ?.map((m: any) => m.project)
+                    .filter((p: any) => p !== null) || [];
+
+                console.log('Manager projects fetched:', managerProjects);
+                setProjects(managerProjects);
+            } else {
+                console.log('User is not manager, fetching all projects for orgId:', orgId);
+                const { data, error } = await supabase
+                    .from('projects')
+                    .select('id, name')
+                    .eq('org_id', orgId)
+                    .order('name');
+
+                if (error) throw error;
+                setProjects(data || []);
+            }
+        } catch (error) {
+            console.error('Error in fetchProjects:', error);
         }
     };
 
@@ -100,86 +130,62 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({ isOpen, onCl
                 throw new Error('You must be logged in to add employees');
             }
 
-            // Call the Supabase Edge Function to add employee
-            console.log('Sending data to Edge Function:', {
-                full_name: formData.full_name,
-                email: formData.email,
-                role: formData.role,
-                project_id: selectedProjects[0] || null,
-                monthly_leave_quota: formData.monthly_leave_quota,
-            });
-
-            const response = await fetch(
-                `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/add-employee`,
-                {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${session.access_token}`,
-                    },
-                    body: JSON.stringify({
-                        full_name: formData.full_name,
-                        email: formData.email,
-                        password: formData.password,
-                        role: formData.role,
-                        monthly_leave_quota: formData.monthly_leave_quota,
-                        basic_salary: parseFloat(formData.basic_salary),
-                        hra: parseFloat(formData.hra),
-                        allowances: parseFloat(formData.allowances) || 0,
-                        join_date: formData.joinDate,
-                        employment_type: formData.employment_type,
-                        org_id: orgId
-                    }),
-                }
+            // Create a temporary client to sign up the new user without logging out the current user
+            const tempSupabase = createClient(
+                import.meta.env.VITE_SUPABASE_URL,
+                import.meta.env.VITE_SUPABASE_ANON_KEY,
+                { auth: { persistSession: false } }
             );
 
-            let result;
-            try {
-                result = await response.json();
-            } catch (jsonError) {
-                throw new Error(`Server error: ${response.status} ${response.statusText}`);
-            }
+            console.log('Creating user via auth.signUp...', {
+                email: formData.email,
+                role: formData.role,
+            });
 
-            console.log('Edge Function response:', result);
-
-            if (!response.ok) {
-                console.error('Edge Function error:', result);
-                throw new Error(result.error || result.message || `Server error: ${response.status}`);
-            }
-
-            // If a project was selected, add the user to project_members
-            if (response.ok) {
-                console.log('Adding user to project_members...');
-
-                // Get the user_id - either from the response or by querying
-                let userId = result.user_id;
-
-                if (!userId) {
-                    // Query for the newly created user by email
-                    const { data: profileData, error: profileError } = await supabase
-                        .from('profiles')
-                        .select('id')
-                        .eq('email', formData.email)
-                        .eq('org_id', orgId)
-                        .single();
-
-                    if (profileError) {
-                        console.error('Error fetching user profile:', profileError);
-                    } else {
-                        userId = profileData?.id;
+            const { data: authData, error: authError } = await tempSupabase.auth.signUp({
+                email: formData.email,
+                password: formData.password,
+                options: {
+                    data: {
+                        full_name: formData.full_name,
+                        role: formData.role,
+                        org_id: orgId
                     }
                 }
+            });
 
-                if (userId) {
-                    // Update profile with department, job_title and join date
-                    if (formData.department_id || formData.joinDate || formData.job_title) {
-                        const updateData: any = {};
-                        if (formData.department_id) updateData.department = formData.department_id;
-                        if (formData.joinDate) updateData.join_date = formData.joinDate;
-                        if (formData.job_title) updateData.job_title = formData.job_title;
-                        if (formData.employment_type) updateData.employment_type = formData.employment_type;
+            if (authError) {
+                console.error('Auth signUp error:', authError);
+                throw new Error(authError.message);
+            }
 
-                        console.log('Updating profile for user:', userId, 'with data:', updateData);
+            if (!authData.user) {
+                throw new Error('User creation failed - no user returned');
+            }
+
+            const userId = authData.user.id;
+            console.log('User created successfully:', userId);
+
+            // Wait a moment for the trigger to create the profile
+            await new Promise(resolve => setTimeout(resolve, 1000));
+
+            // If a project was selected, add the user to project_members
+            if (userId) {
+                console.log('User ID obtained:', userId);
+
+                // Update profile with department, job_title and join date
+                if (formData.department_id || formData.joinDate || formData.job_title || formData.employment_type) {
+                    const updateData: any = {};
+                    // Only add columns that exist in the profiles schema
+                    // Removed: department, join_date, job_title, employment_type as they are missing in the Cohort schema
+
+                    console.log('Updating profile for user:', userId, 'with data:', updateData);
+
+                    let retryCount = 0;
+                    const maxRetries = 3;
+                    let success = false;
+
+                    while (retryCount < maxRetries && !success) {
                         const { data: updateResult, error: updateError } = await supabase
                             .from('profiles')
                             .update(updateData)
@@ -188,35 +194,44 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({ isOpen, onCl
                             .select();
 
                         if (updateError) {
-                            console.error('FAILED to update profile:', updateError);
-                            setError(`Failed to update profile details: ${updateError.message}`);
+                            console.warn(`Attempt ${retryCount + 1} to update profile failed:`, updateError);
+                            await new Promise(resolve => setTimeout(resolve, 1000));
+                            retryCount++;
+                        } else if (updateResult.length === 0) {
+                            console.warn(`Attempt ${retryCount + 1}: Profile not found yet.`);
+                            await new Promise(resolve => setTimeout(resolve, 1000));
+                            retryCount++;
                         } else {
                             console.log('Profile updated successfully:', updateResult);
+                            success = true;
                         }
                     }
 
-                    // Add to all selected projects
-                    const projectAssignments = selectedProjects.map(projectId => ({
-                        project_id: projectId,
-                        user_id: userId,
-                        role: projectRole,
-                        org_id: orgId
-                    }));
-
-                    const { error: projectMemberError } = await supabase
-                        .from('project_members')
-                        .insert(projectAssignments);
-
-                    if (projectMemberError) {
-                        console.error('Error adding to project_members:', projectMemberError);
-                        // Don't throw, just log - user was created successfully
-                    } else {
-                        console.log('Successfully added to project_members');
+                    if (!success) {
+                        console.error('Failed to update profile after retries.');
                     }
-
-                } else {
-                    console.error('Could not determine user_id for project mapping');
                 }
+
+                // Add to all selected projects
+                const projectAssignments = selectedProjects.map(projectId => ({
+                    project_id: projectId,
+                    user_id: userId,
+                    role: projectRole,
+                    org_id: orgId
+                }));
+
+                const { error: projectMemberError } = await supabase
+                    .from('project_members')
+                    .insert(projectAssignments);
+
+                if (projectMemberError) {
+                    console.error('Error adding to project_members:', projectMemberError);
+                } else {
+                    console.log('Successfully added to project_members');
+                }
+
+            } else {
+                console.error('Could not determine user_id for project mapping');
             }
 
             // Reset form
@@ -284,7 +299,9 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({ isOpen, onCl
                     justifyContent: 'space-between',
                     alignItems: 'center',
                 }}>
-                    <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>Add New Employee</h2>
+                    <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>
+                        {orgName === 'Cohort' ? 'Add New Student' : 'Add New Employee'}
+                    </h2>
                     <button
                         onClick={onClose}
                         style={{
@@ -412,7 +429,7 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({ isOpen, onCl
                                     color: 'var(--text-primary)',
                                 }}
                             >
-                                <option value="employee">Employee</option>
+                                <option value="employee">{orgName === 'Cohort' ? 'Student' : 'Employee'}</option>
                                 <option value="manager">Manager</option>
                                 <option value="executive">Executive</option>
                             </select>
@@ -425,79 +442,85 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({ isOpen, onCl
                         </div>
 
                         {/* Job Title */}
-                        <div>
-                            <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', fontWeight: 500 }}>
-                                Job Title
-                            </label>
-                            <input
-                                type="text"
-                                value={formData.job_title}
-                                onChange={(e) => setFormData({ ...formData, job_title: e.target.value })}
-                                placeholder="e.g. Senior Software Engineer"
-                                style={{
-                                    width: '100%',
-                                    padding: '10px',
-                                    borderRadius: '8px',
-                                    border: '1px solid var(--border)',
-                                    backgroundColor: 'var(--background)',
-                                    color: 'var(--text-primary)',
-                                }}
-                            />
-                        </div>
+                        {orgName !== 'Cohort' && (
+                            <div>
+                                <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', fontWeight: 500 }}>
+                                    Job Title
+                                </label>
+                                <input
+                                    type="text"
+                                    value={formData.job_title}
+                                    onChange={(e) => setFormData({ ...formData, job_title: e.target.value })}
+                                    placeholder="e.g. Senior Software Engineer"
+                                    style={{
+                                        width: '100%',
+                                        padding: '10px',
+                                        borderRadius: '8px',
+                                        border: '1px solid var(--border)',
+                                        backgroundColor: 'var(--background)',
+                                        color: 'var(--text-primary)',
+                                    }}
+                                />
+                            </div>
+                        )}
 
                         {/* Employment Type */}
-                        <div>
-                            <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', fontWeight: 500 }}>
-                                Employment Type
-                            </label>
-                            <select
-                                value={formData.employment_type}
-                                onChange={(e) => setFormData({ ...formData, employment_type: e.target.value })}
-                                style={{
-                                    width: '100%',
-                                    padding: '10px',
-                                    borderRadius: '8px',
-                                    border: '1px solid var(--border)',
-                                    backgroundColor: 'var(--background)',
-                                    color: 'var(--text-primary)',
-                                }}
-                            >
-                                <option value="full_time">Full Time</option>
-                                <option value="part_time">Part Time</option>
-                                <option value="contract">Contract</option>
-                                <option value="intern">Intern</option>
-                                <option value="trainee">Trainee</option>
-                                <option value="freelance">Freelance</option>
-                                <option value="probation">Probation</option>
-                            </select>
-                        </div>
+                        {orgName !== 'Cohort' && (
+                            <div>
+                                <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', fontWeight: 500 }}>
+                                    Employment Type
+                                </label>
+                                <select
+                                    value={formData.employment_type}
+                                    onChange={(e) => setFormData({ ...formData, employment_type: e.target.value })}
+                                    style={{
+                                        width: '100%',
+                                        padding: '10px',
+                                        borderRadius: '8px',
+                                        border: '1px solid var(--border)',
+                                        backgroundColor: 'var(--background)',
+                                        color: 'var(--text-primary)',
+                                    }}
+                                >
+                                    <option value="full_time">Full Time</option>
+                                    <option value="part_time">Part Time</option>
+                                    <option value="contract">Contract</option>
+                                    <option value="intern">Intern</option>
+                                    <option value="trainee">Trainee</option>
+                                    <option value="freelance">Freelance</option>
+                                    <option value="probation">Probation</option>
+                                </select>
+                            </div>
+                        )}
 
                         {/* Department */}
-                        <div>
-                            <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', fontWeight: 500 }}>
-                                Department *
-                            </label>
-                            <select
-                                required
-                                value={formData.department_id}
-                                onChange={(e) => setFormData({ ...formData, department_id: e.target.value })}
-                                style={{
-                                    width: '100%',
-                                    padding: '10px',
-                                    borderRadius: '8px',
-                                    border: '1px solid var(--border)',
-                                    backgroundColor: 'var(--background)',
-                                    color: 'var(--text-primary)',
-                                }}
-                            >
-                                <option value="">Select Department</option>
-                                {departments.map((dept) => (
-                                    <option key={dept.id} value={dept.id}>
-                                        {dept.department_name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
+                        {orgName !== 'Cohort' && (
+                            <div>
+                                <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', fontWeight: 500 }}>
+                                    Department *
+                                </label>
+                                <select
+                                    required={orgName !== 'Cohort'}
+                                    value={formData.department_id}
+                                    onChange={(e) => setFormData({ ...formData, department_id: e.target.value })}
+                                    style={{
+                                        width: '100%',
+                                        padding: '10px',
+                                        borderRadius: '8px',
+                                        border: '1px solid var(--border)',
+                                        backgroundColor: 'var(--background)',
+                                        color: 'var(--text-primary)',
+                                    }}
+                                >
+                                    <option value="">Select Department</option>
+                                    {departments.map((dept) => (
+                                        <option key={dept.id} value={dept.id}>
+                                            {dept.department_name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        )}
 
                         {/* Project Role */}
                         <div>
@@ -516,7 +539,7 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({ isOpen, onCl
                                     color: 'var(--text-primary)',
                                 }}
                             >
-                                <option value="employee">Employee</option>
+                                <option value="employee">{orgName === 'Cohort' ? 'Student' : 'Employee'}</option>
                                 <option value="team_lead">Team Lead</option>
                                 <option value="manager">Manager</option>
                             </select>
@@ -537,15 +560,15 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({ isOpen, onCl
                                 padding: '8px',
                                 borderRadius: '8px',
                                 border: '1px solid var(--border)',
-                                backgroundColor: 'var(--background)',
+                                backgroundColor: 'rgba(0,0,0,0.03)', // Subtle background
                             }}>
                                 {selectedProjects.length === 0 ? (
-                                    <span style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+                                    <span style={{ color: orgName === 'Cohort' ? '#666' : 'var(--text-secondary)', fontSize: '0.9rem', padding: '4px' }}>
                                         No projects selected
                                     </span>
                                 ) : (
                                     selectedProjects.map(projectId => {
-                                        const project = projects.find(p => p.id === projectId);
+                                        const project = projects.find(p => String(p.id) === String(projectId));
                                         return project ? (
                                             <div
                                                 key={projectId}
@@ -564,22 +587,35 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({ isOpen, onCl
                                                 {project.name}
                                                 <button
                                                     type="button"
-                                                    onClick={() => setSelectedProjects(selectedProjects.filter(id => id !== projectId))}
+                                                    onClick={() => {
+                                                        console.log('Removing project:', projectId);
+                                                        setSelectedProjects(prev => prev.filter(id => id !== projectId));
+                                                    }}
                                                     style={{
-                                                        background: 'none',
+                                                        background: 'rgba(255,255,255,0.2)',
                                                         border: 'none',
                                                         color: 'white',
                                                         cursor: 'pointer',
-                                                        padding: '0',
-                                                        fontSize: '1.2rem',
+                                                        padding: '0 4px',
+                                                        borderRadius: '4px',
+                                                        fontSize: '1.1rem',
                                                         lineHeight: '1',
                                                         marginLeft: '4px',
+                                                        display: 'flex',
+                                                        alignItems: 'center',
+                                                        justifyContent: 'center',
+                                                        width: '20px',
+                                                        height: '20px'
                                                     }}
                                                 >
                                                     ×
                                                 </button>
                                             </div>
-                                        ) : null;
+                                        ) : (
+                                            <div key={projectId} style={{ padding: '6px 12px', borderRadius: '6px', backgroundColor: '#ef4444', color: 'white' }}>
+                                                Unknown Project ({projectId})
+                                            </div>
+                                        );
                                     })
                                 )}
                             </div>
@@ -587,8 +623,15 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({ isOpen, onCl
                             <select
                                 value=""
                                 onChange={(e) => {
-                                    if (e.target.value && !selectedProjects.includes(e.target.value)) {
-                                        setSelectedProjects([...selectedProjects, e.target.value]);
+                                    const val = e.target.value;
+                                    console.log('Project selection triggered with value:', val);
+                                    // Ensure we don't add duplicates, handling type conversion
+                                    if (val && !selectedProjects.some(id => String(id) === String(val))) {
+                                        setSelectedProjects(prev => {
+                                            const newState = [...prev, val];
+                                            console.log('New selected projects state:', newState);
+                                            return newState;
+                                        });
                                     }
                                 }}
                                 style={{
@@ -633,96 +676,16 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({ isOpen, onCl
                         </div>
 
                         {/* Monthly Leave Quota */}
-                        <div>
-                            <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', fontWeight: 500 }}>
-                                Monthly Leave Quota
-                            </label>
-                            <input
-                                type="number"
-                                min={0}
-                                value={formData.monthly_leave_quota}
-                                onChange={(e) => setFormData({ ...formData, monthly_leave_quota: parseInt(e.target.value) })}
-                                style={{
-                                    width: '100%',
-                                    padding: '10px',
-                                    borderRadius: '8px',
-                                    border: '1px solid var(--border)',
-                                    backgroundColor: 'var(--background)',
-                                    color: 'var(--text-primary)',
-                                }}
-                            />
-                        </div>
-
-                        {/* Compensation Details Section */}
-                        <div style={{
-                            marginTop: 'var(--spacing-lg)',
-                            paddingTop: 'var(--spacing-lg)',
-                            borderTop: '2px solid var(--border)',
-                        }}>
-                            <h3 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: 'var(--spacing-md)' }}>
-                                Compensation Details
-                            </h3>
-
-                            {/* Basic Salary */}
-                            <div style={{ marginBottom: 'var(--spacing-md)' }}>
-                                <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', fontWeight: 500 }}>
-                                    Basic Salary *
-                                </label>
-                                <input
-                                    type="number"
-                                    required
-                                    min={0}
-                                    step="0.01"
-                                    value={formData.basic_salary}
-                                    onChange={(e) => setFormData({ ...formData, basic_salary: e.target.value })}
-                                    placeholder="Enter basic salary"
-                                    style={{
-                                        width: '100%',
-                                        padding: '10px',
-                                        borderRadius: '8px',
-                                        border: '1px solid var(--border)',
-                                        backgroundColor: 'var(--background)',
-                                        color: 'var(--text-primary)',
-                                    }}
-                                />
-                            </div>
-
-                            {/* HRA */}
-                            <div style={{ marginBottom: 'var(--spacing-md)' }}>
-                                <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', fontWeight: 500 }}>
-                                    HRA (House Rent Allowance) *
-                                </label>
-                                <input
-                                    type="number"
-                                    required
-                                    min={0}
-                                    step="0.01"
-                                    value={formData.hra}
-                                    onChange={(e) => setFormData({ ...formData, hra: e.target.value })}
-                                    placeholder="Enter HRA amount"
-                                    style={{
-                                        width: '100%',
-                                        padding: '10px',
-                                        borderRadius: '8px',
-                                        border: '1px solid var(--border)',
-                                        backgroundColor: 'var(--background)',
-                                        color: 'var(--text-primary)',
-                                    }}
-                                />
-                            </div>
-
-                            {/* Allowances */}
+                        {orgName !== 'Cohort' && (
                             <div>
                                 <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', fontWeight: 500 }}>
-                                    Other Allowances
+                                    Monthly Leave Quota
                                 </label>
                                 <input
                                     type="number"
                                     min={0}
-                                    step="0.01"
-                                    value={formData.allowances}
-                                    onChange={(e) => setFormData({ ...formData, allowances: e.target.value })}
-                                    placeholder="Enter other allowances (optional)"
+                                    value={formData.monthly_leave_quota}
+                                    onChange={(e) => setFormData({ ...formData, monthly_leave_quota: parseInt(e.target.value) })}
                                     style={{
                                         width: '100%',
                                         padding: '10px',
@@ -733,7 +696,92 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({ isOpen, onCl
                                     }}
                                 />
                             </div>
-                        </div>
+                        )}
+
+                        {/* Compensation Details Section */}
+                        {/* Compensation Details Section */}
+                        {orgName !== 'Cohort' && (
+                            <div style={{
+                                marginTop: 'var(--spacing-lg)',
+                                paddingTop: 'var(--spacing-lg)',
+                                borderTop: '2px solid var(--border)',
+                            }}>
+                                <h3 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: 'var(--spacing-md)' }}>
+                                    Compensation Details
+                                </h3>
+
+                                {/* Basic Salary */}
+                                <div style={{ marginBottom: 'var(--spacing-md)' }}>
+                                    <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', fontWeight: 500 }}>
+                                        Basic Salary *
+                                    </label>
+                                    <input
+                                        type="number"
+                                        required={orgName !== 'Cohort'}
+                                        min={0}
+                                        step="0.01"
+                                        value={formData.basic_salary}
+                                        onChange={(e) => setFormData({ ...formData, basic_salary: e.target.value })}
+                                        placeholder="Enter basic salary"
+                                        style={{
+                                            width: '100%',
+                                            padding: '10px',
+                                            borderRadius: '8px',
+                                            border: '1px solid var(--border)',
+                                            backgroundColor: 'var(--background)',
+                                            color: 'var(--text-primary)',
+                                        }}
+                                    />
+                                </div>
+
+                                {/* HRA */}
+                                <div style={{ marginBottom: 'var(--spacing-md)' }}>
+                                    <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', fontWeight: 500 }}>
+                                        HRA (House Rent Allowance) *
+                                    </label>
+                                    <input
+                                        type="number"
+                                        required={orgName !== 'Cohort'}
+                                        min={0}
+                                        step="0.01"
+                                        value={formData.hra}
+                                        onChange={(e) => setFormData({ ...formData, hra: e.target.value })}
+                                        placeholder="Enter HRA amount"
+                                        style={{
+                                            width: '100%',
+                                            padding: '10px',
+                                            borderRadius: '8px',
+                                            border: '1px solid var(--border)',
+                                            backgroundColor: 'var(--background)',
+                                            color: 'var(--text-primary)',
+                                        }}
+                                    />
+                                </div>
+
+                                {/* Allowances */}
+                                <div>
+                                    <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', fontWeight: 500 }}>
+                                        Other Allowances
+                                    </label>
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        step="0.01"
+                                        value={formData.allowances}
+                                        onChange={(e) => setFormData({ ...formData, allowances: e.target.value })}
+                                        placeholder="Enter other allowances (optional)"
+                                        style={{
+                                            width: '100%',
+                                            padding: '10px',
+                                            borderRadius: '8px',
+                                            border: '1px solid var(--border)',
+                                            backgroundColor: 'var(--background)',
+                                            color: 'var(--text-primary)',
+                                        }}
+                                    />
+                                </div>
+                            </div>
+                        )}
 
                         {/* Error Message */}
                         {error && (
@@ -763,7 +811,7 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({ isOpen, onCl
                                 marginTop: '8px',
                             }}
                         >
-                            {loading ? 'Adding Employee...' : 'Add Employee'}
+                            {loading ? (orgName === 'Cohort' ? 'Adding Student...' : 'Adding Employee...') : (orgName === 'Cohort' ? 'Add Student' : 'Add Employee')}
                         </button>
                     </div>
                 </form>

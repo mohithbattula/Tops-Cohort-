@@ -132,7 +132,7 @@ const HierarchyDemo = () => {
                     {data.full_name || 'Unknown'}
                 </p>
                 <p style={{ fontSize: '0.75rem', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                    {data.role || 'N/A'}
+                    {data.role === 'employee' ? 'Student' : (data.role || 'N/A')}
                 </p>
             </div>
         </div>
@@ -175,7 +175,7 @@ const HierarchyDemo = () => {
                             Organizational Hierarchy
                         </h2>
                         <p style={{ color: '#64748b', fontSize: '1rem' }}>
-                            Extended hierarchical structure: Executives → Managers → Team Leads → Employees
+                            Extended hierarchical structure: Executives → Managers → Team Leads → Students
                         </p>
                     </div>
 

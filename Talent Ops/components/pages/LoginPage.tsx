@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff } from 'lucide-react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Eye, EyeOff, AlertCircle } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import CursorGlow from '../newlanding/CursorGlow';
 
 export const LoginPage = () => {
     const navigate = useNavigate();
+    const location = useLocation();
+    const isSessionExpired = new URLSearchParams(location.search).get('session_expired') === 'true';
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
@@ -72,7 +74,7 @@ export const LoginPage = () => {
                         navigate('/teamlead-dashboard');
                         break;
                     case 'employee':
-                        navigate('/employee-dashboard');
+                        navigate('/student-dashboard');
                         break;
                     default:
                         console.error('❌ Invalid role:', normalizedRole);
@@ -142,6 +144,15 @@ export const LoginPage = () => {
                                 Forgot password?
                             </Link>
                         </div>
+
+                        {isSessionExpired && !error && (
+                            <div className="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-3 text-amber-800 animate-in fade-in slide-in-from-top-4 duration-500">
+                                <AlertCircle size={20} className="shrink-0" />
+                                <div className="text-sm font-medium">
+                                    your session is timed out please re login
+                                </div>
+                            </div>
+                        )}
 
                         {error && (
                             <div className="p-3 bg-red-50 border border-red-100 rounded-lg text-red-500 text-xs text-center font-body">

@@ -14,7 +14,7 @@ export const UserProvider = ({ children }) => {
     const [lastActive, setLastActive] = useState('Now');
     const [userId, setUserId] = useState(null);
     const [teamId, setTeamId] = useState(null);
-    const [orgId, setOrgId] = useState(null);
+    const [orgName, setOrgName] = useState('');
 
     useEffect(() => {
         const fetchUserData = async () => {
@@ -28,7 +28,7 @@ export const UserProvider = ({ children }) => {
                     // Fetch user's profile
                     const { data: profile, error } = await supabase
                         .from('profiles')
-                        .select('full_name, email, role, org_id')
+                        .select('full_name, email, role, org_id, organizations(name)')
                         .eq('id', user.id)
                         .single();
 
@@ -45,6 +45,8 @@ export const UserProvider = ({ children }) => {
                         setUserName(profile.full_name || profile.email || 'User');
                         setUserRole(profile.role || 'User');
                         setOrgId(profile.org_id);
+                        const fetchedOrgName = profile.organizations?.name || (Array.isArray(profile.organizations) ? profile.organizations[0]?.name : '');
+                        setOrgName(fetchedOrgName);
 
                         // Fetch project assignment to replace deprecated team_id
                         const { data: projectMember } = await supabase
@@ -61,6 +63,7 @@ export const UserProvider = ({ children }) => {
                     setUserId(null);
                     setTeamId(null);
                     setOrgId(null);
+                    setOrgName('');
                 }
             } catch (err) {
                 console.error('Error in fetchUserData:', err);
@@ -69,6 +72,7 @@ export const UserProvider = ({ children }) => {
                 setUserId(null);
                 setTeamId(null);
                 setOrgId(null);
+                setOrgName('');
             }
         };
 
@@ -83,6 +87,7 @@ export const UserProvider = ({ children }) => {
             userId,
             teamId,
             orgId,
+            orgName,
             userStatus, setUserStatus,
             userTask, setUserTask,
             lastActive, setLastActive,

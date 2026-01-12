@@ -818,8 +818,12 @@ const AllTasksView = ({ userRole = 'employee', projectRole = 'employee', userId,
 
                 if (uploadError) throw uploadError;
 
-                const { data: urlData } = supabase.storage.from('task-proofs').getPublicUrl(filePath);
-                proofUrl = urlData?.publicUrl;
+                const { data: urlData, error: urlError } = supabase.storage.from('task-proofs').getPublicUrl(filePath);
+                if (urlError) {
+                    console.error('Error getting public URL:', urlError);
+                } else {
+                    proofUrl = urlData?.publicUrl;
+                }
                 setUploadProgress(70);
             }
 

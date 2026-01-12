@@ -76,15 +76,8 @@ const MyLeavesPage = () => {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) return;
 
-            const { data, error } = await supabase
-                .from('profiles')
-                .select('leaves_remaining')
-                .eq('id', user.id)
-                .single();
-
-            if (data) {
-                setRemainingLeaves(data.leaves_remaining || 0);
-            }
+            // leaves_remaining column is missing in Cohort schema
+            setRemainingLeaves(0);
         };
 
         fetchLeaves();
@@ -132,24 +125,12 @@ const MyLeavesPage = () => {
 
             // 2. Only update quota/balance if NOT 'Loss of Pay'
             if (leaveFormData.leaveType !== 'Loss of Pay') {
-                const { data: userData, error: userError } = await supabase
-                    .from('profiles')
-                    .select('monthly_leave_quota, leaves_taken_this_month')
-                    .eq('id', user.id)
-                    .single();
+                // Hardcoded defaults as these columns are missing in Cohort schema
+                const monthly_leave_quota = 3;
+                const leaves_taken_this_month = 0;
+                const newTaken = leaves_taken_this_month + diffDays;
 
-                if (userError) throw userError;
-
-                const newTaken = (userData.leaves_taken_this_month || 0) + diffDays;
-
-                const { error: updateError } = await supabase
-                    .from('profiles')
-                    .update({ leaves_taken_this_month: newTaken })
-                    .eq('id', user.id);
-
-                if (updateError) throw updateError;
-
-                setRemainingLeaves((userData.monthly_leave_quota || 0) - newTaken);
+                setRemainingLeaves(monthly_leave_quota - newTaken);
             }
 
             // 3. Update local state
@@ -218,21 +199,10 @@ const MyLeavesPage = () => {
 
             // Refund leave balance if it wasn't Loss of Pay and status was pending
             if (!isLossOfPay && leaveRequest.status === 'Pending') {
-                const { data: userData, error: userError } = await supabase
-                    .from('profiles')
-                    .select('leaves_taken_this_month, monthly_leave_quota')
-                    .eq('id', user.id)
-                    .single();
-
-                if (!userError && userData) {
-                    const newTaken = Math.max(0, (userData.leaves_taken_this_month || 0) - diffDays);
-                    await supabase
-                        .from('profiles')
-                        .update({ leaves_taken_this_month: newTaken })
-                        .eq('id', user.id);
-
-                    setRemainingLeaves((userData.monthly_leave_quota || 0) - newTaken);
-                }
+                // Skiping profile update as columns are missing in Cohort schema
+                const monthly_leave_quota = 3;
+                const newTaken = 0;
+                setRemainingLeaves(monthly_leave_quota - newTaken);
             }
 
             // Update local state

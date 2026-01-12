@@ -189,6 +189,33 @@ export const sendMessage = async (conversationId, userId, content, files = []) =
         const indexMessage = content || (files && files.length > 0 ? '📎 Attachment' : '');
         await updateConversationIndex(conversationId, indexMessage);
 
+        // Create notifications for other participants
+        const { data: members } = await supabase
+            .from('conversation_members')
+            .select('user_id')
+            .eq('conversation_id', conversationId);
+
+        if (members && members.length > 0) {
+            const notifications = members
+                .filter(member => member.user_id !== userId)
+                .map(member => ({
+                    receiver_id: member.user_id,
+                    sender_id: userId,
+                    message: `New message: ${content ? (content.length > 30 ? content.substring(0, 30) + '...' : content) : '📎 Attachment'}`,
+                    type: 'message',
+                    is_read: false,
+                    conversation_id: conversationId
+                }));
+
+            if (notifications.length > 0) {
+                const { error: notifError } = await supabase
+                    .from('notifications')
+                    .insert(notifications);
+
+                if (notifError) console.error('Error creating notifications:', notifError);
+            }
+        }
+
         return message;
     } catch (error) {
         console.error('Error sending message:', error);

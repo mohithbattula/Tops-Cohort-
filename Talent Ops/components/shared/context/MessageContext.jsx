@@ -300,10 +300,20 @@ export const MessageProvider = ({ children, addToast }) => {
     }, [conversations, lastReadTimes]);
 
     const markAsRead = (conversationId) => {
-        const now = Date.now();
+        let timestamp = Date.now();
+
+        // Find conversation to handle potential clock skews where server time > client time
+        const conv = conversations.find(c => c.id === conversationId);
+        if (conv?.conversation_indexes?.[0]?.last_message_at) {
+            const msgTime = new Date(conv.conversation_indexes[0].last_message_at).getTime();
+            if (msgTime > timestamp) {
+                timestamp = msgTime + 1000; // Add 1s buffer to be safe
+            }
+        }
+
         setLastReadTimes(prev => ({
             ...prev,
-            [conversationId]: now
+            [conversationId]: timestamp
         }));
 
         // Optimistically update count immediately

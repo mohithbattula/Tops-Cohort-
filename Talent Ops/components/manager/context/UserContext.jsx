@@ -13,6 +13,7 @@ export const UserProvider = ({ children }) => {
     const [lastActive, setLastActive] = useState('Now');
     const [userId, setUserId] = useState(null);
     const [orgId, setOrgId] = useState(null);
+    const [orgName, setOrgName] = useState('');
 
     useEffect(() => {
         const fetchUserData = async () => {
@@ -26,7 +27,7 @@ export const UserProvider = ({ children }) => {
                     // Fetch user's profile to get full_name, role, and org_id
                     const { data: profile, error } = await supabase
                         .from('profiles')
-                        .select('full_name, email, role, org_id')
+                        .select('full_name, email, role, org_id, organizations(name)')
                         .eq('id', user.id)
                         .single();
 
@@ -41,6 +42,8 @@ export const UserProvider = ({ children }) => {
                         setUserName(profile.full_name || profile.email || 'User');
                         setUserRole(profile.role || 'User');
                         setOrgId(profile.org_id);
+                        const fetchedOrgName = profile.organizations?.name || (Array.isArray(profile.organizations) ? profile.organizations[0]?.name : '');
+                        setOrgName(fetchedOrgName);
                     }
                 } else {
                     setUserName('Guest');
@@ -66,6 +69,7 @@ export const UserProvider = ({ children }) => {
             userRole, setUserRole,
             userId,
             orgId,
+            orgName,
             userStatus, setUserStatus,
             userTask, setUserTask,
             lastActive, setLastActive

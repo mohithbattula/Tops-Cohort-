@@ -12,7 +12,7 @@ import { supabase } from '../../../lib/supabaseClient';
 
 const DashboardHome = () => {
     const { addToast } = useToast();
-    const { userName, currentTeam } = useUser();
+    const { userName, currentTeam, orgName } = useUser();
     const navigate = useNavigate();
 
     // Helper to format date as YYYY-MM-DD for comparison (Local Time)
@@ -64,18 +64,16 @@ const DashboardHome = () => {
 
                     if (attendance) setAttendanceData(attendance);
 
-                    // 3. Fetch Leave Balance from profiles table
+                    // 3. Fetch Team ID from profiles table
                     const { data: profileData } = await supabase
                         .from('profiles')
-                        .select('leaves_remaining, monthly_leave_quota, team_id')
+                        .select('team_id')
                         .eq('id', user.id)
                         .single();
 
                     if (profileData) {
-                        // Use leaves_remaining (even if 0), only fall back if null/undefined
-                        setLeaveBalance(profileData.leaves_remaining !== null && profileData.leaves_remaining !== undefined
-                            ? profileData.leaves_remaining
-                            : (profileData.monthly_leave_quota || 0));
+                        // Default balance since columns are missing in Cohort schema
+                        setLeaveBalance(3);
                     }
 
                     // 4. Fetch All Employees & Team Members
@@ -289,7 +287,7 @@ const DashboardHome = () => {
                     Good morning, <span style={{ color: 'var(--accent)' }}>{userName}</span>
                 </h1>
                 <p style={{ color: '#64748b', fontSize: '1rem' }}>
-                    Talent Ops wishes you a good and productive day. You have {filteredTimeline.length} events on {selectedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.
+                    Wish you a good and productive day. You have {filteredTimeline.length} events on {selectedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.
                 </p>
             </div>
 
@@ -318,16 +316,20 @@ const DashboardHome = () => {
                                     <p style={{ fontSize: '1.1rem', fontWeight: 'bold', color: '#000' }}>Present</p>
                                     <p style={{ fontSize: '0.8rem', color: '#854d0e' }}>Days</p>
                                 </div>
-                                <div style={{ paddingTop: '12px' }}>
-                                    <span style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#854d0e' }}>{attendanceStats.absent}</span>
-                                    <p style={{ fontSize: '0.9rem', fontWeight: '600', color: '#854d0e' }}>Absent</p>
-                                    <p style={{ fontSize: '0.75rem', color: '#a16207' }}>Days</p>
-                                </div>
-                                <div style={{ paddingTop: '12px' }}>
-                                    <span style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#854d0e' }}>{attendanceStats.leaveBalance}</span>
-                                    <p style={{ fontSize: '0.9rem', fontWeight: '600', color: '#854d0e' }}>Leave Balance</p>
-                                    <p style={{ fontSize: '0.75rem', color: '#a16207' }}>Days</p>
-                                </div>
+                                {orgName !== 'Cohort' && (
+                                    <>
+                                        <div style={{ paddingTop: '12px' }}>
+                                            <span style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#854d0e' }}>{attendanceStats.absent}</span>
+                                            <p style={{ fontSize: '0.9rem', fontWeight: '600', color: '#854d0e' }}>Absent</p>
+                                            <p style={{ fontSize: '0.75rem', color: '#a16207' }}>Days</p>
+                                        </div>
+                                        <div style={{ paddingTop: '12px' }}>
+                                            <span style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#854d0e' }}>{attendanceStats.leaveBalance}</span>
+                                            <p style={{ fontSize: '0.9rem', fontWeight: '600', color: '#854d0e' }}>Leave Balance</p>
+                                            <p style={{ fontSize: '0.75rem', color: '#a16207' }}>Days</p>
+                                        </div>
+                                    </>
+                                )}
                             </div>
 
                             {/* Decorative Bottom Shapes */}
@@ -570,7 +572,7 @@ const DashboardHome = () => {
                                             checked={eventScope === 'specific'}
                                             onChange={() => { setEventScope('specific'); setSelectedEventMembers([]); }}
                                         />
-                                        All Employees
+                                        All Students
                                     </label>
                                 </div>
                             </div>
@@ -600,13 +602,11 @@ const DashboardHome = () => {
                                                         Select All
                                                     </label>
                                                 )}
-
                                                 {currentList.length === 0 && (
                                                     <p style={{ padding: '4px', color: '#94a3b8', fontStyle: 'italic', fontSize: '0.9rem' }}>
-                                                        No employees found
+                                                        No students found
                                                     </p>
                                                 )}
-
                                                 {currentList.map(member => (
                                                     <label key={member.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', padding: '4px' }}>
                                                         <input

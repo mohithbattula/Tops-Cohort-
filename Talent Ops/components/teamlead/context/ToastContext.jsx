@@ -8,12 +8,14 @@ export const useToast = () => useContext(ToastContext);
 export const ToastProvider = ({ children }) => {
     const [toasts, setToasts] = useState([]);
 
-    const addToast = useCallback((message, type = 'info') => {
+    const addToast = useCallback((message, type = 'info', duration = 3000, component = null) => {
         const id = Date.now();
-        setToasts((prev) => [...prev, { id, message, type }]);
-        setTimeout(() => {
-            setToasts((prev) => prev.filter((t) => t.id !== id));
-        }, 3000);
+        setToasts((prev) => [...prev, { id, message, type, component }]);
+        if (duration > 0) {
+            setTimeout(() => {
+                setToasts((prev) => prev.filter((t) => t.id !== id));
+            }, duration);
+        }
     }, []);
 
     const removeToast = (id) => {
@@ -33,34 +35,42 @@ export const ToastProvider = ({ children }) => {
                 zIndex: 2000
             }}>
                 {toasts.map((toast) => (
-                    <div
-                        key={toast.id}
-                        style={{
-                            backgroundColor: 'var(--surface)',
-                            color: 'var(--text-main)',
-                            padding: '12px 16px',
-                            borderRadius: '8px',
-                            boxShadow: 'var(--shadow-lg)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '12px',
-                            minWidth: '300px',
-                            borderLeft: `4px solid ${toast.type === 'success' ? 'var(--success)' :
-                                    toast.type === 'error' ? 'var(--danger)' :
-                                        'var(--accent)'
-                                }`,
-                            animation: 'slideIn 0.3s ease'
-                        }}
-                    >
-                        {toast.type === 'success' && <CheckCircle size={20} color="var(--success)" />}
-                        {toast.type === 'error' && <AlertCircle size={20} color="var(--danger)" />}
-                        {toast.type === 'info' && <Info size={20} color="var(--accent)" />}
+                    <div key={toast.id}>
+                        {toast.type === 'custom' && toast.component ? (
+                            React.cloneElement(toast.component, {
+                                onDismiss: () => removeToast(toast.id),
+                                notificationId: toast.id
+                            })
+                        ) : (
+                            <div
+                                style={{
+                                    backgroundColor: 'var(--surface)',
+                                    color: 'var(--text-main)',
+                                    padding: '12px 16px',
+                                    borderRadius: '8px',
+                                    boxShadow: 'var(--shadow-lg)',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '12px',
+                                    minWidth: '300px',
+                                    borderLeft: `4px solid ${toast.type === 'success' ? 'var(--success)' :
+                                        toast.type === 'error' ? 'var(--danger)' :
+                                            'var(--accent)'
+                                        }`,
+                                    animation: 'slideIn 0.3s ease'
+                                }}
+                            >
+                                {toast.type === 'success' && <CheckCircle size={20} color="var(--success)" />}
+                                {toast.type === 'error' && <AlertCircle size={20} color="var(--danger)" />}
+                                {toast.type === 'info' && <Info size={20} color="var(--accent)" />}
 
-                        <span style={{ flex: 1, fontSize: '0.9rem', fontWeight: 500 }}>{toast.message}</span>
+                                <span style={{ flex: 1, fontSize: '0.9rem', fontWeight: 500 }}>{toast.message}</span>
 
-                        <button onClick={() => removeToast(toast.id)} style={{ color: 'var(--text-secondary)' }}>
-                            <X size={16} />
-                        </button>
+                                <button onClick={() => removeToast(toast.id)} style={{ color: 'var(--text-secondary)' }}>
+                                    <X size={16} />
+                                </button>
+                            </div>
+                        )}
                     </div>
                 ))}
             </div>

@@ -31,7 +31,7 @@ import { useMessages } from '../../../shared/context/MessageContext';
 const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => {
     const navigate = useNavigate();
     const location = useLocation();
-    const { teamId, setTeamId, userId } = useUser();
+    const { teamId, setTeamId, userId, orgName } = useUser();
     const { unreadCount } = useMessages();
     const [projectName, setProjectName] = useState('Talent Ops');
     const [userProjects, setUserProjects] = useState([]);
@@ -116,8 +116,12 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
         { icon: MessageCircle, label: 'Messages', path: '/teamlead-dashboard/messages' },
         { icon: Ticket, label: 'Raise a Ticket', path: '/teamlead-dashboard/raise-ticket' },
     ];
-
-    // Project-level menu items
+    // Filter for Cohort Organization
+    let finalOrgMenuItems = orgMenuItems;
+    if (orgName?.trim() === 'Cohort') {
+        const excluded = ['Leave Requests', 'Payslips', 'Policies', 'Team Status', 'Raise a Ticket'];
+        finalOrgMenuItems = orgMenuItems.filter(item => !excluded.includes(item.label));
+    }
     const projectMenuItems = [
         { icon: Users, label: 'Team Members', path: '/teamlead-dashboard/employees' },
         { icon: ListTodo, label: 'Tasks', path: '/teamlead-dashboard/tasks' },
@@ -285,24 +289,25 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
 
             {/* Scrollable Nav */}
             <nav style={{
-                flex: 1,
+                maxHeight: 'calc(100vh - 180px)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '8px',
                 overflowY: 'auto',
                 overflowX: 'hidden',
-                paddingRight: '4px'
-            }}>
+                paddingRight: '4px',
+                marginBottom: 'auto'
+            }} className="no-scrollbar">
                 {/* Organization Section */}
-                {renderSectionHeader(Building2, 'Organization', 'organization')}
+                {renderSectionHeader(Building2, orgName === 'Cohort' ? 'Cohort' : 'Organization', 'organization')}
                 {expandedMenus.organization && !isCollapsed && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '8px' }}>
-                        {orgMenuItems.map((item, idx) => renderMenuItem(item, idx, 'org'))}
+                        {finalOrgMenuItems.map((item, idx) => renderMenuItem(item, idx, 'org'))}
                     </div>
                 )}
                 {isCollapsed && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '8px' }}>
-                        {orgMenuItems.map((item, idx) => renderMenuItem(item, idx, 'org'))}
+                        {finalOrgMenuItems.map((item, idx) => renderMenuItem(item, idx, 'org'))}
                     </div>
                 )}
 
@@ -423,7 +428,16 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
                 </button>
 
                 <button
-                    onClick={() => navigate('/login')}
+                    onClick={async () => {
+                        try {
+                            sessionStorage.setItem('manual_logout', 'true');
+                            await supabase.auth.signOut();
+                        } catch (error) {
+                            console.error('Logout error:', error);
+                        } finally {
+                            window.location.href = '/login';
+                        }
+                    }}
                     style={{
                         display: 'flex',
                         alignItems: 'center',

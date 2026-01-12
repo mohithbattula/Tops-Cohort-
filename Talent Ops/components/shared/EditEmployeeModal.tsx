@@ -8,6 +8,7 @@ interface EditEmployeeModalProps {
     onSuccess: () => void;
     employee: any;
     orgId: string;
+    orgName?: string;
 }
 
 interface Team {
@@ -25,7 +26,7 @@ interface Department {
     department_name: string;
 }
 
-export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({ isOpen, onClose, onSuccess, employee, orgId }) => {
+export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({ isOpen, onClose, onSuccess, employee, orgId, orgName }) => {
     const [loading, setLoading] = useState(false);
     const [projects, setProjects] = useState<Project[]>([]);
     const [departments, setDepartments] = useState<Department[]>([]);
@@ -100,7 +101,7 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({ isOpen, on
         try {
             const { data: profile, error } = await supabase
                 .from('profiles')
-                .select('department, join_date, job_title, employment_type, monthly_leave_quota')
+                .select('full_name, role')
                 .eq('id', employee.id)
                 .eq('org_id', orgId)
                 .single();
@@ -108,11 +109,11 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({ isOpen, on
             if (profile) {
                 setFormData(prev => ({
                     ...prev,
-                    department_id: profile.department || '',
-                    job_title: profile.job_title || '',
-                    employment_type: profile.employment_type || 'full_time',
-                    joinDate: profile.join_date || '',
-                    monthly_leave_quota: profile.monthly_leave_quota || 3
+                    department_id: '',
+                    job_title: '',
+                    employment_type: 'full_time',
+                    joinDate: '',
+                    monthly_leave_quota: 3
                 }));
             }
         } catch (err) {
@@ -121,18 +122,47 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({ isOpen, on
     };
 
     const fetchProjects = async () => {
-        console.log('Fetching projects for edit modal...');
-        const { data, error } = await supabase
-            .from('projects')
-            .select('id, name')
-            .eq('org_id', orgId)
-            .order('name');
+        console.log('Fetching projects for restricted access...');
+        try {
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) return;
 
-        if (error) {
-            console.error('Error fetching projects:', error);
-        } else {
-            console.log('Projects fetched:', data);
-            setProjects(data || []);
+            const { data: profile } = await supabase
+                .from('profiles')
+                .select('role')
+                .eq('id', user.id)
+                .eq('org_id', orgId)
+                .single();
+
+            if (profile?.role === 'manager') {
+                console.log('User is manager, fetching only assigned projects');
+                const { data: memberships, error: memberError } = await supabase
+                    .from('project_members')
+                    .select('project:projects(id, name)')
+                    .eq('user_id', user.id)
+                    .eq('org_id', orgId);
+
+                if (memberError) throw memberError;
+
+                const managerProjects = memberships
+                    ?.map((m: any) => m.project)
+                    .filter((p: any) => p !== null) || [];
+
+                console.log('Manager projects fetched:', managerProjects);
+                setProjects(managerProjects);
+            } else {
+                console.log('User is not manager, fetching all projects for orgId:', orgId);
+                const { data, error } = await supabase
+                    .from('projects')
+                    .select('id, name')
+                    .eq('org_id', orgId)
+                    .order('name');
+
+                if (error) throw error;
+                setProjects(data || []);
+            }
+        } catch (error) {
+            console.error('Error in fetchProjects:', error);
         }
     };
 
@@ -146,7 +176,7 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({ isOpen, on
                 .eq('org_id', orgId);
 
             if (data && data.length > 0) {
-                const projectIds = data.map(p => p.project_id);
+                const projectIds = data.map(p => String(p.project_id));
                 setSelectedProjects(projectIds);
                 console.log('Employee assigned to projects:', projectIds);
             } else {
@@ -158,32 +188,9 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({ isOpen, on
     };
 
     // New useEffect to match department ID once departments are loaded
+    // matchDept removed as department column is missing in Cohort schema
     useEffect(() => {
-        if (departments.length > 0 && employee?.id) {
-            const matchDept = async () => {
-                const { data: profile } = await supabase
-                    .from('profiles')
-                    .select('department')
-                    .eq('id', employee.id)
-                    .eq('org_id', orgId)
-                    .single();
-
-                if (profile?.department) {
-                    // Try to match by ID first (new behavior)
-                    const matchedById = departments.find(d => d.id === profile.department);
-                    if (matchedById) {
-                        setFormData(prev => ({ ...prev, department_id: matchedById.id }));
-                    } else {
-                        // Fallback: Try to match by name (old behavior)
-                        const matchedByName = departments.find(d => d.department_name === profile.department);
-                        if (matchedByName) {
-                            setFormData(prev => ({ ...prev, department_id: matchedByName.id }));
-                        }
-                    }
-                }
-            };
-            matchDept();
-        }
+        // Keeping an empty effect or removing logic that depends on missing columns
     }, [departments, employee?.id]);
 
     const fetchCurrentUserRole = async () => {
@@ -256,11 +263,6 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({ isOpen, on
                 .update({
                     full_name: formData.full_name,
                     role: formData.role,
-                    job_title: formData.job_title,
-                    employment_type: formData.employment_type,
-                    department: formData.department_id || null,
-                    monthly_leave_quota: formData.monthly_leave_quota,
-                    join_date: formData.joinDate,
                 })
                 .eq('id', employee.id)
                 .eq('org_id', orgId);
@@ -475,7 +477,9 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({ isOpen, on
                     justifyContent: 'space-between',
                     alignItems: 'center',
                 }}>
-                    <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>Edit Employee</h2>
+                    <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>
+                        {orgName === 'Cohort' ? 'Edit Student' : 'Edit Employee'}
+                    </h2>
                     <button
                         onClick={onClose}
                         style={{
@@ -557,86 +561,92 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({ isOpen, on
                                     color: 'var(--text-primary)',
                                 }}
                             >
-                                <option value="employee">Employee</option>
+                                <option value="employee">{orgName === 'Cohort' ? 'Student' : 'Employee'}</option>
                                 <option value="manager">Manager</option>
                                 <option value="executive">Executive</option>
                             </select>
                         </div>
 
                         {/* Job Title */}
-                        <div>
-                            <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', fontWeight: 500 }}>
-                                Job Title
-                            </label>
-                            <input
-                                type="text"
-                                value={formData.job_title}
-                                onChange={(e) => setFormData({ ...formData, job_title: e.target.value })}
-                                placeholder="e.g. Senior Software Engineer"
-                                style={{
-                                    width: '100%',
-                                    padding: '10px',
-                                    borderRadius: '8px',
-                                    border: '1px solid var(--border)',
-                                    backgroundColor: 'var(--background)',
-                                    color: 'var(--text-primary)',
-                                }}
-                            />
-                        </div>
+                        {orgName !== 'Cohort' && (
+                            <div>
+                                <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', fontWeight: 500 }}>
+                                    Job Title
+                                </label>
+                                <input
+                                    type="text"
+                                    value={formData.job_title}
+                                    onChange={(e) => setFormData({ ...formData, job_title: e.target.value })}
+                                    placeholder="e.g. Senior Software Engineer"
+                                    style={{
+                                        width: '100%',
+                                        padding: '10px',
+                                        borderRadius: '8px',
+                                        border: '1px solid var(--border)',
+                                        backgroundColor: 'var(--background)',
+                                        color: 'var(--text-primary)',
+                                    }}
+                                />
+                            </div>
+                        )}
 
                         {/* Department */}
-                        <div>
-                            <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', fontWeight: 500 }}>
-                                Department
-                            </label>
-                            <select
-                                value={formData.department_id}
-                                onChange={(e) => setFormData({ ...formData, department_id: e.target.value })}
-                                style={{
-                                    width: '100%',
-                                    padding: '10px',
-                                    borderRadius: '8px',
-                                    border: '1px solid var(--border)',
-                                    backgroundColor: 'var(--background)',
-                                    color: 'var(--text-primary)',
-                                }}
-                            >
-                                <option value="">Select Department</option>
-                                <option value="">No Department</option>
-                                {departments.map((dept) => (
-                                    <option key={dept.id} value={dept.id}>
-                                        {dept.department_name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
+                        {orgName !== 'Cohort' && (
+                            <div>
+                                <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', fontWeight: 500 }}>
+                                    Department
+                                </label>
+                                <select
+                                    value={formData.department_id}
+                                    onChange={(e) => setFormData({ ...formData, department_id: e.target.value })}
+                                    style={{
+                                        width: '100%',
+                                        padding: '10px',
+                                        borderRadius: '8px',
+                                        border: '1px solid var(--border)',
+                                        backgroundColor: 'var(--background)',
+                                        color: 'var(--text-primary)',
+                                    }}
+                                >
+                                    <option value="">Select Department</option>
+                                    <option value="">No Department</option>
+                                    {departments.map((dept) => (
+                                        <option key={dept.id} value={dept.id}>
+                                            {dept.department_name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        )}
 
                         {/* Employment Type */}
-                        <div>
-                            <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', fontWeight: 500 }}>
-                                Employment Type
-                            </label>
-                            <select
-                                value={formData.employment_type}
-                                onChange={(e) => setFormData({ ...formData, employment_type: e.target.value })}
-                                style={{
-                                    width: '100%',
-                                    padding: '10px',
-                                    borderRadius: '8px',
-                                    border: '1px solid var(--border)',
-                                    backgroundColor: 'var(--background)',
-                                    color: 'var(--text-primary)',
-                                }}
-                            >
-                                <option value="full_time">Full Time</option>
-                                <option value="part_time">Part Time</option>
-                                <option value="contract">Contract</option>
-                                <option value="intern">Intern</option>
-                                <option value="trainee">Trainee</option>
-                                <option value="freelance">Freelance</option>
-                                <option value="probation">Probation</option>
-                            </select>
-                        </div>
+                        {orgName !== 'Cohort' && (
+                            <div>
+                                <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', fontWeight: 500 }}>
+                                    Employment Type
+                                </label>
+                                <select
+                                    value={formData.employment_type}
+                                    onChange={(e) => setFormData({ ...formData, employment_type: e.target.value })}
+                                    style={{
+                                        width: '100%',
+                                        padding: '10px',
+                                        borderRadius: '8px',
+                                        border: '1px solid var(--border)',
+                                        backgroundColor: 'var(--background)',
+                                        color: 'var(--text-primary)',
+                                    }}
+                                >
+                                    <option value="full_time">Full Time</option>
+                                    <option value="part_time">Part Time</option>
+                                    <option value="contract">Contract</option>
+                                    <option value="intern">Intern</option>
+                                    <option value="trainee">Trainee</option>
+                                    <option value="freelance">Freelance</option>
+                                    <option value="probation">Probation</option>
+                                </select>
+                            </div>
+                        )}
 
                         {/* Project Role */}
                         <div>
@@ -655,7 +665,7 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({ isOpen, on
                                     color: 'var(--text-primary)',
                                 }}
                             >
-                                <option value="employee">Employee</option>
+                                <option value="employee">{orgName === 'Cohort' ? 'Student' : 'Employee'}</option>
                                 <option value="team_lead">Team Lead</option>
                                 <option value="manager">Manager</option>
                             </select>
@@ -685,7 +695,7 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({ isOpen, on
                                     </span>
                                 ) : (
                                     selectedProjects.map(projectId => {
-                                        const project = projects.find(p => p.id === projectId);
+                                        const project = projects.find(p => String(p.id) === String(projectId));
                                         return project ? (
                                             <div
                                                 key={projectId}
@@ -728,7 +738,7 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({ isOpen, on
                             <select
                                 value=""
                                 onChange={(e) => {
-                                    if (e.target.value && !selectedProjects.includes(e.target.value)) {
+                                    if (e.target.value && !selectedProjects.some(id => String(id) === String(e.target.value))) {
                                         setSelectedProjects([...selectedProjects, e.target.value]);
                                     }
                                 }}
@@ -772,29 +782,10 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({ isOpen, on
                             />
                         </div>
 
-                        {/* Monthly Leave Quota */}
-                        <div>
-                            <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', fontWeight: 500 }}>
-                                Monthly Leave Quota
-                            </label>
-                            <input
-                                type="number"
-                                min={0}
-                                value={formData.monthly_leave_quota}
-                                onChange={(e) => setFormData({ ...formData, monthly_leave_quota: parseInt(e.target.value) })}
-                                style={{
-                                    width: '100%',
-                                    padding: '10px',
-                                    borderRadius: '8px',
-                                    border: '1px solid var(--border)',
-                                    backgroundColor: 'var(--background)',
-                                    color: 'var(--text-primary)',
-                                }}
-                            />
-                        </div>
+
 
                         {/* Compensation Details Section - Role-based visibility */}
-                        {(currentUserRole === 'executive' || currentUserRole === 'manager') && (
+                        {orgName !== 'Cohort' && (currentUserRole === 'executive' || currentUserRole === 'manager') && (
                             <div style={{
                                 marginTop: 'var(--spacing-lg)',
                                 paddingTop: 'var(--spacing-lg)',
@@ -1006,7 +997,7 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({ isOpen, on
                                     cursor: loading ? 'not-allowed' : 'pointer',
                                 }}
                             >
-                                {loading ? 'Updating...' : 'Update Employee'}
+                                {loading ? 'Updating...' : `Update ${formData.role ? formData.role.charAt(0).toUpperCase() + formData.role.slice(1) : 'Employee'}`}
                             </button>
                         </div>
                     </div>
