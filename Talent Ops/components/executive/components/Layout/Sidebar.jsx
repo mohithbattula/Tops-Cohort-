@@ -33,7 +33,7 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
     const navigate = useNavigate();
     const location = useLocation();
     const { unreadCount } = useMessages();
-    const { orgName } = useUser();
+    const { orgName, loading } = useUser();
 
     const [expandedMenus, setExpandedMenus] = useState({
         organization: true,
@@ -71,7 +71,7 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
         { icon: BarChart2, label: 'Analytics', path: '/executive-dashboard/analytics' },
         { icon: TrendingUp, label: 'Project Analytics', path: '/executive-dashboard/project-analytics' },
         { icon: Network, label: 'Project Hierarchy', path: '/executive-dashboard/project-hierarchy' },
-        { icon: FileText, label: 'Documents', path: '/executive-dashboard/documents' },
+        { icon: FileText, label: 'Project Documents', path: '/executive-dashboard/documents' },
     ];
 
     // Filter for Cohort Organization
@@ -93,7 +93,8 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
             projectMenuItems.find(i => i.label === 'Projects'),
             projectMenuItems.find(i => i.label === 'Tasks'), // All Team Tasks
             projectMenuItems.find(i => i.label === 'Analytics'), // All Team Analytics
-            projectMenuItems.find(i => i.label === 'Project Hierarchy')
+            projectMenuItems.find(i => i.label === 'Project Hierarchy'),
+            projectMenuItems.find(i => i.label === 'Project Documents')
         ].filter(Boolean);
     }
 
@@ -221,8 +222,15 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
                 zIndex: 1000,
                 transition: 'width 0.3s ease'
             }}>
-            <style>
-                {`
+            {loading ? (
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: '12px', opacity: 0.6 }}>
+                    <div className="sidebar-loader" style={{ width: '24px', height: '24px', border: '2px solid rgba(255,255,255,0.1)', borderTopColor: 'white', borderRadius: '50%', animation: 'sidebar-spin 1s linear infinite' }} />
+                    {!isCollapsed && <span style={{ fontSize: '0.8rem', fontWeight: 500 }}>Loading...</span>}
+                </div>
+            ) : (
+                <>
+                    <style>
+                        {`
                     .no-scrollbar::-webkit-scrollbar {
                         display: none;
                     }
@@ -230,145 +238,150 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
                         -ms-overflow-style: none;
                         scrollbar-width: none;
                     }
+                    @keyframes sidebar-spin {
+                        to { transform: rotate(360deg); }
+                    }
                 `}
-            </style>
-            {/* Logo */}
-            <div style={{
-                marginBottom: '20px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: isCollapsed ? 'center' : 'space-between',
-                height: '40px'
-            }}>
-                {!isCollapsed && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <h1 style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>Talent Ops</h1>
-                    </div>
-                )}
-                <button
-                    onClick={toggleSidebar}
-                    style={{
-                        background: 'rgba(255,255,255,0.1)',
-                        border: 'none',
-                        color: 'white',
-                        cursor: 'pointer',
-                        padding: '6px',
-                        borderRadius: '6px',
-                        display: 'flex'
-                    }}
-                >
-                    {isCollapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
-                </button>
-            </div>
-
-            {/* Scrollable Nav */}
-            <nav style={{
-                maxHeight: 'calc(100vh - 180px)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '8px',
-                overflowY: 'auto',
-                overflowX: 'hidden',
-                paddingRight: '4px',
-                marginBottom: 'auto'
-            }} className="no-scrollbar">
-                {/* Organization Section */}
-                {renderSectionHeader(Building2, orgName === 'Cohort' ? 'Cohort' : 'Organization', 'organization')}
-                {expandedMenus.organization && !isCollapsed && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '8px' }}>
-                        {finalOrgMenuItems.map((item, idx) => renderMenuItem(item, idx, 'org'))}
-                    </div>
-                )}
-                {isCollapsed && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '8px' }}>
-                        {finalOrgMenuItems.map((item, idx) => renderMenuItem(item, idx, 'org'))}
-                    </div>
-                )}
-
-                {/* Project Section */}
-                {renderSectionHeader(FolderKanban, 'Project', 'project')}
-                {expandedMenus.project && !isCollapsed && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                        {finalProjectMenuItems.map((item, idx) => renderMenuItem(item, idx, 'proj'))}
-                    </div>
-                )}
-                {isCollapsed && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                        {finalProjectMenuItems.map((item, idx) => renderMenuItem(item, idx, 'proj'))}
-                    </div>
-                )}
-            </nav>
-
-            {/* Logout */}
-            <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '12px', marginTop: '12px' }}>
-                <button
-                    onClick={() => navigate('/executive-dashboard/settings')}
-                    style={{
+                    </style>
+                    {/* Logo */}
+                    <div style={{
+                        marginBottom: '20px',
                         display: 'flex',
                         alignItems: 'center',
-                        justifyContent: isCollapsed ? 'center' : 'flex-start',
-                        gap: '10px',
-                        padding: '12px',
-                        borderRadius: '8px',
-                        width: '100%',
-                        border: 'none',
-                        cursor: 'pointer',
-                        background: location.pathname === '/executive-dashboard/settings' ? '#7C3AED' : 'transparent',
-                        color: location.pathname === '/executive-dashboard/settings' ? 'white' : 'rgba(255,255,255,0.7)',
-                        fontWeight: 600,
-                        fontSize: '0.9rem',
-                        marginBottom: '8px'
-                    }}
-                    onMouseEnter={(e) => {
-                        if (location.pathname !== '/executive-dashboard/settings') {
-                            e.currentTarget.style.background = 'rgba(255,255,255,0.1)';
-                            e.currentTarget.style.color = 'white';
-                        }
-                    }}
-                    onMouseLeave={(e) => {
-                        if (location.pathname !== '/executive-dashboard/settings') {
-                            e.currentTarget.style.background = 'transparent';
-                            e.currentTarget.style.color = 'rgba(255,255,255,0.7)';
-                        }
-                    }}
-                >
-                    <Settings size={18} />
-                    {!isCollapsed && <span>Profile</span>}
-                </button>
+                        justifyContent: isCollapsed ? 'center' : 'space-between',
+                        height: '40px'
+                    }}>
+                        {!isCollapsed && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                <h1 style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>Talent Ops</h1>
+                            </div>
+                        )}
+                        <button
+                            onClick={toggleSidebar}
+                            style={{
+                                background: 'rgba(255,255,255,0.1)',
+                                border: 'none',
+                                color: 'white',
+                                cursor: 'pointer',
+                                padding: '6px',
+                                borderRadius: '6px',
+                                display: 'flex'
+                            }}
+                        >
+                            {isCollapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
+                        </button>
+                    </div>
 
-                <button
-                    onClick={async () => {
-                        try {
-                            sessionStorage.setItem('manual_logout', 'true');
-                            await supabase.auth.signOut();
-                        } catch (error) {
-                            console.error('Logout error:', error);
-                        } finally {
-                            window.location.href = '/login';
-                        }
-                    }}
-                    style={{
+                    {/* Scrollable Nav */}
+                    <nav style={{
+                        maxHeight: 'calc(100vh - 180px)',
                         display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: isCollapsed ? 'center' : 'flex-start',
-                        gap: '10px',
-                        padding: '12px',
-                        borderRadius: '8px',
-                        width: '100%',
-                        border: 'none',
-                        cursor: 'pointer',
-                        background: 'rgba(239, 68, 68, 0.15)',
-                        color: '#f87171',
-                        fontWeight: 600,
-                        fontSize: '0.9rem'
-                    }}
-                    onMouseEnter={(e) => { e.currentTarget.style.background = '#ef4444'; e.currentTarget.style.color = 'white'; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(239, 68, 68, 0.15)'; e.currentTarget.style.color = '#f87171'; }}
-                >
-                    <LogOut size={18} />
-                    {!isCollapsed && <span>Logout</span>}
-                </button>
-            </div>
+                        flexDirection: 'column',
+                        gap: '8px',
+                        overflowY: 'auto',
+                        overflowX: 'hidden',
+                        paddingRight: '4px',
+                        marginBottom: 'auto'
+                    }} className="no-scrollbar">
+                        {/* Organization Section */}
+                        {renderSectionHeader(Building2, orgName === 'Cohort' ? 'Cohort' : 'Organization', 'organization')}
+                        {expandedMenus.organization && !isCollapsed && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '8px' }}>
+                                {finalOrgMenuItems.map((item, idx) => renderMenuItem(item, idx, 'org'))}
+                            </div>
+                        )}
+                        {isCollapsed && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '8px' }}>
+                                {finalOrgMenuItems.map((item, idx) => renderMenuItem(item, idx, 'org'))}
+                            </div>
+                        )}
+
+                        {/* Project Section */}
+                        {renderSectionHeader(FolderKanban, 'Project', 'project')}
+                        {expandedMenus.project && !isCollapsed && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                                {finalProjectMenuItems.map((item, idx) => renderMenuItem(item, idx, 'proj'))}
+                            </div>
+                        )}
+                        {isCollapsed && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                                {finalProjectMenuItems.map((item, idx) => renderMenuItem(item, idx, 'proj'))}
+                            </div>
+                        )}
+                    </nav>
+
+                    {/* Logout */}
+                    <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '12px', marginTop: '12px' }}>
+                        <button
+                            onClick={() => navigate('/executive-dashboard/settings')}
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: isCollapsed ? 'center' : 'flex-start',
+                                gap: '10px',
+                                padding: '12px',
+                                borderRadius: '8px',
+                                width: '100%',
+                                border: 'none',
+                                cursor: 'pointer',
+                                background: location.pathname === '/executive-dashboard/settings' ? '#7C3AED' : 'transparent',
+                                color: location.pathname === '/executive-dashboard/settings' ? 'white' : 'rgba(255,255,255,0.7)',
+                                fontWeight: 600,
+                                fontSize: '0.9rem',
+                                marginBottom: '8px'
+                            }}
+                            onMouseEnter={(e) => {
+                                if (location.pathname !== '/executive-dashboard/settings') {
+                                    e.currentTarget.style.background = 'rgba(255,255,255,0.1)';
+                                    e.currentTarget.style.color = 'white';
+                                }
+                            }}
+                            onMouseLeave={(e) => {
+                                if (location.pathname !== '/executive-dashboard/settings') {
+                                    e.currentTarget.style.background = 'transparent';
+                                    e.currentTarget.style.color = 'rgba(255,255,255,0.7)';
+                                }
+                            }}
+                        >
+                            <Settings size={18} />
+                            {!isCollapsed && <span>Profile</span>}
+                        </button>
+
+                        <button
+                            onClick={async () => {
+                                try {
+                                    sessionStorage.setItem('manual_logout', 'true');
+                                    await supabase.auth.signOut();
+                                } catch (error) {
+                                    console.error('Logout error:', error);
+                                } finally {
+                                    window.location.href = '/login';
+                                }
+                            }}
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: isCollapsed ? 'center' : 'flex-start',
+                                gap: '10px',
+                                padding: '12px',
+                                borderRadius: '8px',
+                                width: '100%',
+                                border: 'none',
+                                cursor: 'pointer',
+                                background: 'rgba(239, 68, 68, 0.15)',
+                                color: '#f87171',
+                                fontWeight: 600,
+                                fontSize: '0.9rem'
+                            }}
+                            onMouseEnter={(e) => { e.currentTarget.style.background = '#ef4444'; e.currentTarget.style.color = 'white'; }}
+                            onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(239, 68, 68, 0.15)'; e.currentTarget.style.color = '#f87171'; }}
+                        >
+                            <LogOut size={18} />
+                            {!isCollapsed && <span>Logout</span>}
+                        </button>
+                    </div>
+                </>
+            )}
         </aside >
     );
 };

@@ -4,6 +4,15 @@ import { supabase } from '../../lib/supabaseClient';
 import { supabaseRequest } from '../../lib/supabaseRequest';
 import { useProject } from '../employee/context/ProjectContext';
 
+// Lifecycle phases for progress visualization - defined at top level for global access
+const LIFECYCLE_PHASES = [
+    { key: 'requirement_refiner', label: 'Requirements', short: 'R' },
+    { key: 'design_guidance', label: 'Design', short: 'Ds' },
+    { key: 'build_guidance', label: 'Build', short: 'B' },
+    { key: 'acceptance_criteria', label: 'Acceptance', short: 'A' },
+    { key: 'deployment', label: 'Deployment', short: 'D' }
+];
+
 const AllTasksView = ({ userRole = 'employee', projectRole = 'employee', userId, orgId, addToast, viewMode = 'default', projectId, onBack }) => {
     const { currentProject, projectRole: contextProjectRole } = useProject();
 
@@ -40,6 +49,7 @@ const AllTasksView = ({ userRole = 'employee', projectRole = 'employee', userId,
     const [proofText, setProofText] = useState('');
     const [uploading, setUploading] = useState(false);
     const [uploadProgress, setUploadProgress] = useState(0);
+    const [deleteConfirmId, setDeleteConfirmId] = useState(null); // Custom confirmation state
 
     const handleAllocatedHoursChange = (e) => {
         const value = e.target.value;
@@ -201,22 +211,26 @@ const AllTasksView = ({ userRole = 'employee', projectRole = 'employee', userId,
     };
 
     const handleDeleteTask = async (taskId) => {
+        console.log('!!! handleDeleteTask called for ID:', taskId);
         try {
             const { error } = await supabase
                 .from('tasks')
                 .delete()
-                .eq('id', taskId)
-                .eq('org_id', orgId);
+                .eq('id', taskId);
 
-            if (error) throw error;
+            if (error) {
+                console.error('!!! DELETE API ERROR:', error);
+                throw error;
+            }
 
+            console.log('!!! DELETE SUCCESSFUL for ID:', taskId);
             // Remove from local state
             setTasks(prevTasks => prevTasks.filter(t => t.id !== taskId));
 
             addToast?.('Task deleted successfully', 'success');
         } catch (error) {
-            console.error('Error deleting task:', error);
-            addToast?.('Failed to delete task', 'error');
+            console.error('!!! DELETE CATCH ERROR:', error);
+            addToast?.('Failed to delete task: ' + (error.message || error.details || 'Unknown error'), 'error');
         }
     };
 
@@ -228,7 +242,6 @@ const AllTasksView = ({ userRole = 'employee', projectRole = 'employee', userId,
             assigned_to: task.assigned_to,
             due_date: task.due_date,
             priority: task.priority,
-            status: task.status,
             status: task.status,
             allocated_hours: task.allocated_hours || 0,
             phase_validations: task.phase_validations || {},
@@ -260,7 +273,6 @@ const AllTasksView = ({ userRole = 'employee', projectRole = 'employee', userId,
                     due_date: editingTask.due_date,
                     priority: editingTask.priority.toLowerCase(),
                     status: statusValue,
-                    status: statusValue,
                     allocated_hours: parseFloat(editingTask.allocated_hours),
                     phase_validations: {
                         ...(editingTask.phase_validations || {}),
@@ -283,6 +295,13 @@ const AllTasksView = ({ userRole = 'employee', projectRole = 'employee', userId,
     };
 
     const fetchData = async () => {
+        // Prevent fetching if IDs are invalid or strings "null" (common bug in some auth flows)
+        if (!orgId || orgId === 'null' || !userId || userId === 'null') {
+            console.warn('AllTasksView: Skipping fetchData - IDs not ready', { orgId, userId });
+            if (!orgId && !userId) setLoading(false);
+            return;
+        }
+
         setLoading(true);
         try {
             let tasksData = [];
@@ -407,118 +426,77 @@ const AllTasksView = ({ userRole = 'employee', projectRole = 'employee', userId,
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) throw new Error('Not authenticated');
 
+            // Determine Assignees
+            let targetAssignees = [];
             if (newTask.assignType === 'multi') {
                 if (newTask.selectedAssignees.length === 0) {
                     addToast?.('Please select at least one employee', 'error');
                     setSubmitting(false);
                     return;
                 }
-
-                const { data: senderProfile } = await supabase
-                    .from('profiles')
-                    .select('full_name')
-                    .eq('id', user.id)
-                    .eq('org_id', orgId)
-                    .single();
-                const senderName = senderProfile?.full_name || (userRole === 'manager' ? 'Management' : (userRole === 'team_lead' ? 'Team Lead' : 'Task Manager'));
-
-                const tasksToInsert = newTask.selectedAssignees.map(empId => ({
-                    title: newTask.title,
-                    description: newTask.description,
-                    assigned_to: empId,
-                    assigned_by: user.id,
-                    project_id: effectiveProjectId,
-                    start_date: newTask.startDate,
-                    due_date: newTask.endDate,
-                    due_time: newTask.dueTime || null,
-                    priority: newTask.priority.toLowerCase(),
-                    status: 'pending',
-                    allocated_hours: parseFloat(newTask.allocatedHours),
-                    phase_validations: {
-                        active_phases: newTask.requiredPhases
-                    },
-                    org_id: orgId
-                }));
-
-                await supabaseRequest(supabase.from('tasks').insert(tasksToInsert), addToast);
-
-                // Notifications for multi
-                const notifications = tasksToInsert.map(task => ({
-                    receiver_id: task.assigned_to,
-                    sender_id: user.id,
-                    sender_name: senderName,
-                    message: `New task assigned: ${task.title}`,
-                    type: 'task_assigned',
-                    is_read: false,
-                    created_at: new Date().toISOString(),
-                    org_id: orgId
-                }));
-                await supabase.from('notifications').insert(notifications);
-
-            } else {
-
-                const taskToInsert = {
-                    title: newTask.title,
-                    description: newTask.description,
-                    assigned_to: newTask.assignType === 'individual' ? newTask.assignedTo : null,
-                    assigned_by: user.id,
-                    project_id: effectiveProjectId,
-                    start_date: newTask.startDate,
-                    due_date: newTask.endDate,
-                    due_time: newTask.dueTime || null,
-                    priority: newTask.priority.toLowerCase(),
-                    status: 'pending',
-                    allocated_hours: parseFloat(newTask.allocatedHours),
-                    phase_validations: {
-                        active_phases: newTask.requiredPhases
-                    },
-                    org_id: orgId
-                };
-
-                await supabaseRequest(supabase.from('tasks').insert([taskToInsert]), addToast);
-
-                // Send Notifications
-                try {
-                    const { data: senderProfile } = await supabase
-                        .from('profiles')
-                        .select('full_name')
-                        .eq('id', user.id)
-                        .eq('org_id', orgId)
-                        .single();
-
-                    const senderName = senderProfile?.full_name || (userRole === 'manager' ? 'Management' : (userRole === 'team_lead' ? 'Team Lead' : 'Task Manager'));
-
-                    if (newTask.assignType === 'individual' && newTask.assignedTo) {
-                        // Individual task - notify the assigned person
-                        await supabase.from('notifications').insert({
-                            receiver_id: newTask.assignedTo,
-                            sender_id: user.id,
-                            sender_name: senderName,
-                            message: `New task assigned: ${newTask.title}`,
-                            type: 'task_assigned',
-                            is_read: false,
-                            created_at: new Date().toISOString(),
-                            org_id: orgId
-                        });
-                    } else if (newTask.assignType === 'team' && employees.length > 0) {
-                        // Team task - notify all team members
-                        const notifications = employees.map(emp => ({
-                            receiver_id: emp.id,
-                            sender_id: user.id,
-                            sender_name: senderName,
-                            message: `New team task created: ${newTask.title}`,
-                            type: 'task_assigned',
-                            is_read: false,
-                            created_at: new Date().toISOString(),
-                            org_id: orgId
-                        }));
-                        await supabase.from('notifications').insert(notifications);
-                    }
-                } catch (notifyError) {
-                    console.error('Error sending notification:', notifyError);
-                    // Don't fail the task creation if notification fails
+                targetAssignees = newTask.selectedAssignees;
+            } else if (newTask.assignType === 'team') {
+                if (employees.length === 0) {
+                    addToast?.('No team members found to assign', 'error');
+                    setSubmitting(false);
+                    return;
                 }
-            } // End else
+                targetAssignees = employees.map(e => e.id);
+            } else {
+                // Individual
+                if (!newTask.assignedTo) {
+                    addToast?.('Please select an assignee', 'error');
+                    setSubmitting(false);
+                    return;
+                }
+                targetAssignees = [newTask.assignedTo];
+            }
+
+            const { data: senderProfile } = await supabase
+                .from('profiles')
+                .select('full_name')
+                .eq('id', user.id)
+                .eq('org_id', orgId)
+                .single();
+            const senderName = senderProfile?.full_name || (userRole === 'manager' ? 'Management' : (userRole === 'team_lead' ? 'Team Lead' : 'Task Manager'));
+
+            const tasksToInsert = targetAssignees.map(empId => ({
+                title: newTask.title,
+                description: newTask.description,
+                assigned_to: empId,
+                assigned_by: user.id,
+                project_id: effectiveProjectId,
+                start_date: newTask.startDate,
+                due_date: newTask.endDate,
+                due_time: newTask.dueTime || null,
+                priority: newTask.priority.toLowerCase(),
+                status: 'pending',
+                allocated_hours: parseFloat(newTask.allocatedHours),
+                phase_validations: {
+                    active_phases: newTask.requiredPhases
+                },
+                org_id: orgId
+            }));
+
+            await supabaseRequest(supabase.from('tasks').insert(tasksToInsert), addToast);
+
+            // Notifications
+            const notifications = tasksToInsert.map(task => ({
+                receiver_id: task.assigned_to,
+                sender_id: user.id,
+                sender_name: senderName,
+                message: `New task assigned: ${task.title}`,
+                type: 'task_assigned',
+                is_read: false,
+                created_at: new Date().toISOString(),
+                org_id: orgId
+            }));
+
+            try {
+                await supabase.from('notifications').insert(notifications);
+            } catch (notifyError) {
+                console.error('Error sending notification:', notifyError);
+            }
 
             addToast?.('Task assigned successfully!', 'success');
             setShowAddTaskModal(false);
@@ -655,31 +633,48 @@ const AllTasksView = ({ userRole = 'employee', projectRole = 'employee', userId,
     const handleRejectTask = async () => {
         if (!selectedTask) return;
 
-        // Validate that task is in pending_validation state
-        if (selectedTask.sub_state !== 'pending_validation') {
-            addToast?.('Task is not pending validation', 'error');
+        // Check phase_validations for any 'pending' status
+        const validations = selectedTask.phase_validations || {};
+        const pendingPhases = Object.keys(validations).filter(key => validations[key].status === 'pending');
+
+        // Allow rejection if legacy sub_state is pending OR if we have pending phases using new system
+        if (pendingPhases.length === 0 && selectedTask.sub_state !== 'pending_validation') {
+            addToast?.('No pending validations to reject', 'error');
             return;
         }
 
-        if (processingApproval) return; // Prevent double-clicks
+        if (processingApproval) return;
 
         setProcessingApproval(true);
         try {
-            // Rejection just sends it back to in_progress in the SAME phase
+            // Update all pending phases to rejected
+            const updatedValidations = { ...validations };
+            pendingPhases.forEach(key => {
+                updatedValidations[key] = { ...updatedValidations[key], status: 'rejected', rejected_at: new Date().toISOString() };
+            });
+
+            // Rejection sends it back to 'rejected' state in the same phase
             const { error } = await supabase
                 .from('tasks')
                 .update({
-                    sub_state: 'in_progress',
+                    phase_validations: updatedValidations,
+                    sub_state: 'rejected',
                     updated_at: new Date().toISOString()
                 })
                 .eq('id', selectedTask.id)
-                .eq('org_id', orgId)
-                .eq('sub_state', 'pending_validation'); // Double-check in DB query
+                .eq('org_id', orgId);
 
             if (error) throw error;
 
             addToast?.('Task rejected and sent back for revision', 'info');
-            setSelectedTask(null);
+
+            // Update local state
+            setSelectedTask({
+                ...selectedTask,
+                phase_validations: updatedValidations,
+                sub_state: 'rejected'
+            });
+
             fetchData();
         } catch (error) {
             console.error('Error rejecting task:', error);
@@ -758,15 +753,6 @@ const AllTasksView = ({ userRole = 'employee', projectRole = 'employee', userId,
         };
         return styles[status?.toLowerCase()] || styles.pending;
     };
-
-    // Lifecycle phases for progress visualization
-    const LIFECYCLE_PHASES = [
-        { key: 'requirement_refiner', label: 'Requirements', short: 'R' },
-        { key: 'design_guidance', label: 'Design', short: 'Ds' },
-        { key: 'build_guidance', label: 'Build', short: 'B' },
-        { key: 'acceptance_criteria', label: 'Acceptance', short: 'A' },
-        { key: 'deployment', label: 'Deployment', short: 'D' }
-    ];
 
     const getPhaseIndex = (phase) => LIFECYCLE_PHASES.findIndex(p => p.key === phase);
 
@@ -2396,7 +2382,7 @@ const AllTasksView = ({ userRole = 'employee', projectRole = 'employee', userId,
                                 <div>
                                     <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', fontWeight: 600, color: '#334155' }}>Assigned To *</label>
                                     <select
-                                        value={editingTask.assigned_to}
+                                        value={editingTask.assigned_to || ''}
                                         onChange={(e) => setEditingTask({ ...editingTask, assigned_to: e.target.value })}
                                         style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0', outline: 'none', fontSize: '0.95rem', backgroundColor: 'white' }}
                                     >
@@ -2489,19 +2475,40 @@ const AllTasksView = ({ userRole = 'employee', projectRole = 'employee', userId,
                                     >
                                         Cancel
                                     </button>
-                                    <button
-                                        onClick={() => {
-                                            if (window.confirm(`Are you sure you want to delete task "${editingTask.title}"?`)) {
+                                    {deleteConfirmId === editingTask.id ? (
+                                        <button
+                                            type="button"
+                                            onClick={(e) => {
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                console.log('!!! CONFIRMED DELETE CLICKED !!! Task:', editingTask.id);
                                                 handleDeleteTask(editingTask.id);
                                                 setShowEditModal(false);
                                                 setEditingTask(null);
-                                            }
-                                        }}
-                                        style={{ flex: 1, backgroundColor: '#ef4444', color: 'white', padding: '12px', borderRadius: '8px', fontWeight: 600, border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-                                    >
-                                        <Trash2 size={16} />
-                                        Delete
-                                    </button>
+                                                setDeleteConfirmId(null);
+                                            }}
+                                            style={{ flex: 1, backgroundColor: '#b91c1c', color: 'white', padding: '12px', borderRadius: '8px', fontWeight: 700, border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                                        >
+                                            <Trash2 size={16} />
+                                            Confirm Delete?
+                                        </button>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            onClick={(e) => {
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                console.log('!!! INITIAL DELETE CLICKED !!! Task:', editingTask.id);
+                                                setDeleteConfirmId(editingTask.id);
+                                                // Resets after 3 seconds if not confirmed
+                                                setTimeout(() => setDeleteConfirmId(null), 3000);
+                                            }}
+                                            style={{ flex: 1, backgroundColor: '#ef4444', color: 'white', padding: '12px', borderRadius: '8px', fontWeight: 600, border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                                        >
+                                            <Trash2 size={16} />
+                                            Delete
+                                        </button>
+                                    )}
                                     <button
                                         onClick={handleSaveEdit}
                                         style={{ flex: 1, backgroundColor: '#0f172a', color: 'white', padding: '12px', borderRadius: '8px', fontWeight: 600, border: 'none', cursor: 'pointer', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }}

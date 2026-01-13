@@ -96,7 +96,7 @@ const AttendanceTracker = () => {
             supabase.removeChannel(channel);
         };
         // ========== END REALTIME ==========
-    }, [userId]);
+    }, [userId, orgId]);
 
     // Timer logic
     useEffect(() => {

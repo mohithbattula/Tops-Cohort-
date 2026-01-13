@@ -14,6 +14,7 @@ import TeamTasks from '../components/TeamTasks';
 import PayslipsPage from '../../shared/PayslipsPage';
 import AnnouncementsPage from '../../shared/AnnouncementsPage';
 import ProjectHierarchyDemo from '../../shared/ProjectHierarchyDemo';
+import ProjectDocuments from '../../employee/pages/ProjectDocuments';
 
 const ModulePage = ({ title, type }) => {
     const { addToast } = useToast();
@@ -152,7 +153,10 @@ const ModulePage = ({ title, type }) => {
                     return;
                 }
 
-                const profiles = assignments.map(a => a.profiles).filter(Boolean);
+                const profiles = assignments.map(a => ({
+                    ...a.profiles,
+                    project_role: a.role
+                })).filter(p => p && p.id);
 
                 // 2. Fetch team name separately (from projects table)
                 let teamName = 'Unassigned';
@@ -194,6 +198,33 @@ const ModulePage = ({ title, type }) => {
 
                 const leaveSet = new Set(leaves?.map(l => l.employee_id));
 
+                // 5. Fetch tasks for performance calculation
+                const { data: allTasksData } = await supabase
+                    .from('tasks')
+                    .select('assigned_to, status')
+                    .eq('org_id', orgId);
+
+                const tasksMap = {};
+                const totalTasksMap = {};
+
+                if (allTasksData) {
+                    allTasksData.forEach(task => {
+                        // Count total tasks
+                        if (!totalTasksMap[task.assigned_to]) {
+                            totalTasksMap[task.assigned_to] = 0;
+                        }
+                        totalTasksMap[task.assigned_to]++;
+
+                        // Count completed tasks
+                        if (task.status === 'completed') {
+                            if (!tasksMap[task.assigned_to]) {
+                                tasksMap[task.assigned_to] = 0;
+                            }
+                            tasksMap[task.assigned_to]++;
+                        }
+                    });
+                }
+
                 const mappedMembers = profiles.map(member => {
                     let status = 'Offline';
                     if (activeSet.has(member.id)) {
@@ -202,17 +233,23 @@ const ModulePage = ({ title, type }) => {
                         status = orgName === 'Cohort' ? 'Away' : 'On Leave';
                     }
 
+                    const completedTasks = tasksMap[member.id] || 0;
+                    const totalTasks = totalTasksMap[member.id] || 0;
+                    const performanceRate = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
+
                     return {
                         id: member.id,
                         name: member.full_name || 'Unknown',
                         email: member.email || 'N/A',
-                        role: member.role || 'N/A',
+                        role: member.project_role || member.role || 'N/A',
                         dept: teamName,
                         phone: member.phone || 'N/A',
                         location: member.location || 'N/A',
                         status: status,
                         joinDate: member.created_at ? new Date(member.created_at).toLocaleDateString() : 'N/A',
-                        avatar_url: member.avatar_url
+                        avatar_url: member.avatar_url,
+                        tasksCompleted: completedTasks,
+                        performance: totalTasks > 0 ? `${performanceRate}%` : 'N/A'
                     };
                 });
 
@@ -226,7 +263,7 @@ const ModulePage = ({ title, type }) => {
         };
 
         fetchTeamMembers();
-    }, [teamId, type]);
+    }, [teamId, type, orgId, orgName]);
 
     // Fetch team status
     useEffect(() => {
@@ -795,6 +832,7 @@ const ModulePage = ({ title, type }) => {
     if (title === 'Settings') return <SettingsDemo />;
     if (title === 'Announcements') return <AnnouncementsPage userRole={userRole} userId={userId} orgId={orgId} />;
     if (type === 'payroll') return <PayslipsPage userRole={userRole} userId={userId} addToast={addToast} orgId={orgId} />;
+    if (type === 'documents') return <ProjectDocuments userRole={userRole} addToast={addToast} />;
 
     // Helper to filter data by team
     const filterData = (data) => {
@@ -819,7 +857,15 @@ const ModulePage = ({ title, type }) => {
                         </div>
                     )
                 },
-                { header: 'Role', accessor: 'role' },
+                {
+                    header: 'Role',
+                    accessor: 'role',
+                    render: (row) => (
+                        <span style={{ textTransform: 'capitalize' }}>
+                            {row.role === 'employee' ? 'Student' : row.role}
+                        </span>
+                    )
+                },
                 { header: 'Department', accessor: 'dept' },
                 {
                     header: 'Status', accessor: 'status', render: (row) => (
@@ -1456,14 +1502,10 @@ const ModulePage = ({ title, type }) => {
                             {/* Work Information */}
                             <div style={{ marginBottom: '32px' }}>
                                 <h5 style={{ fontSize: '1rem', fontWeight: 'bold', marginBottom: '16px', color: 'var(--text-primary)' }}>Work Information</h5>
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '16px' }}>
                                     <div style={{ padding: '16px', backgroundColor: 'var(--background)', borderRadius: '12px' }}>
-                                        <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Department</p>
+                                        <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Project</p>
                                         <p style={{ fontSize: '1.1rem', fontWeight: 600 }}>{selectedEmployee.dept}</p>
-                                    </div>
-                                    <div style={{ padding: '16px', backgroundColor: 'var(--background)', borderRadius: '12px' }}>
-                                        <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Teamlead</p>
-                                        <p style={{ fontSize: '1.1rem', fontWeight: 600 }}>{selectedEmployee.teamlead || 'N/A'}</p>
                                     </div>
                                 </div>
                             </div>
@@ -1471,14 +1513,10 @@ const ModulePage = ({ title, type }) => {
                             {/* Performance Metrics */}
                             <div>
                                 <h5 style={{ fontSize: '1rem', fontWeight: 'bold', marginBottom: '16px', color: 'var(--text-primary)' }}>Performance Metrics</h5>
-                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '16px' }}>
                                     <div style={{ padding: '16px', backgroundColor: '#dcfce7', borderRadius: '12px', textAlign: 'center' }}>
                                         <p style={{ fontSize: '0.75rem', color: '#166534', marginBottom: '4px', fontWeight: 600 }}>PERFORMANCE</p>
                                         <p style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#166534' }}>{selectedEmployee.performance || 'N/A'}</p>
-                                    </div>
-                                    <div style={{ padding: '16px', backgroundColor: '#e0f2fe', borderRadius: '12px', textAlign: 'center' }}>
-                                        <p style={{ fontSize: '0.75rem', color: '#075985', marginBottom: '4px', fontWeight: 600 }}>PROJECTS</p>
-                                        <p style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#075985' }}>{selectedEmployee.projects || 0}</p>
                                     </div>
                                     <div style={{ padding: '16px', backgroundColor: '#fef3c7', borderRadius: '12px', textAlign: 'center' }}>
                                         <p style={{ fontSize: '0.75rem', color: '#b45309', marginBottom: '4px', fontWeight: 600 }}>TASKS DONE</p>

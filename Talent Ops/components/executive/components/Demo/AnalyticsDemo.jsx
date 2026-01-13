@@ -36,7 +36,7 @@ const AnalyticsDemo = () => {
                 // Fetch Employees with Project assignments from project_members
                 const { data: teamMembersData, error: teamMembersError } = await supabase
                     .from('project_members')
-                    .select('user_id, project_id');
+                    .select('user_id, project_id, role');
 
                 if (teamMembersError) console.error('Error fetching project members:', teamMembersError);
 
@@ -60,9 +60,16 @@ const AnalyticsDemo = () => {
                 if (teamsData) {
                     teamsData.forEach(team => {
                         // Get employees for this project from project_members
-                        const projectMemberIds = teamMembersData
-                            ?.filter(tm => tm.project_id === team.id)
-                            .map(tm => tm.user_id) || [];
+                        const projectMembers = teamMembersData?.filter(tm => tm.project_id === team.id) || [];
+                        const projectMemberIds = projectMembers.map(tm => tm.user_id);
+
+                        // Find Manager
+                        const managerMember = projectMembers.find(tm => tm.role?.toLowerCase() === 'manager');
+                        let managerName = 'N/A';
+                        if (managerMember) {
+                            const p = employeesData.find(e => e.id === managerMember.user_id);
+                            if (p) managerName = p.full_name;
+                        }
 
                         const teamEmployees = employeesData.filter(e => projectMemberIds.includes(e.id));
                         let teamActiveTasks = 0;
@@ -96,7 +103,7 @@ const AnalyticsDemo = () => {
                         teamStats.push({
                             id: team.id,
                             name: team.name,
-                            lead: 'N/A', // You might want to fetch team lead specifically if you have that data
+                            lead: managerName,
                             count: teamEmployees.length,
                             activeTasks: teamActiveTasks,
                             performance: avgPerformance,

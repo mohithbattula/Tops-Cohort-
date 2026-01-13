@@ -65,32 +65,25 @@ const AnalyticsDemo = () => {
                 attendance: `${attendanceRate}%`
             });
 
-            // --- Calculate History (Last 6 Months) ---
-            // Group completed tasks by month
-            const last6Months = [];
-            for (let i = 5; i >= 0; i--) {
+            // --- Calculate History (Last 7 Days) ---
+            // Group completed tasks by day
+            const last7Days = [];
+            for (let i = 6; i >= 0; i--) {
                 const d = new Date();
-                d.setMonth(d.getMonth() - i);
-                const monthName = d.toLocaleString('default', { month: 'short' });
-                const monthNum = d.getMonth();
-                const year = d.getFullYear();
+                d.setDate(d.getDate() - i);
+                const dayName = d.toLocaleString('default', { weekday: 'short' });
+                const dateStr = d.toISOString().split('T')[0];
 
-                // Count completed tasks for this month
+                // Count completed tasks for this day
                 const count = tasks.filter(t => {
-                    const tDate = new Date(t.created_at || t.due_date); // Use created_at or due_date as proxy
-                    return t.status === 'completed' &&
-                        tDate.getMonth() === monthNum &&
-                        tDate.getFullYear() === year;
+                    const tDate = new Date(t.created_at || t.due_date);
+                    const tDateStr = tDate.toISOString().split('T')[0];
+                    return t.status === 'completed' && tDateStr === dateStr;
                 }).length;
 
-                // For demo purposes, if count is 0, generate a random realistic number based on performance or keep 0
-                // Let's keep it real: 0 if no data.
-                // Actually, to make the chart look good if empty, maybe show "Tasks Due" vs "Completed"?
-                // Let's just show completed count.
-
-                last6Months.push({ month: monthName, score: count });
+                last7Days.push({ month: dayName, score: count });
             }
-            setPerformanceHistory(last6Months);
+            setPerformanceHistory(last7Days);
 
         } catch (error) {
             console.error('Error fetching analytics:', error);
@@ -144,7 +137,7 @@ const AnalyticsDemo = () => {
 
             {/* Performance History Chart */}
             <div style={{ backgroundColor: 'var(--surface)', borderRadius: '16px', boxShadow: 'var(--shadow-sm)', padding: 'var(--spacing-lg)', border: '1px solid var(--border)' }}>
-                <h3 style={{ fontSize: '1.1rem', fontWeight: 'bold', marginBottom: '24px', color: 'var(--text-primary)' }}>Tasks Completed (Last 6 Months)</h3>
+                <h3 style={{ fontSize: '1.1rem', fontWeight: 'bold', marginBottom: '24px', color: 'var(--text-primary)' }}>Tasks Completed (Last 7 Days)</h3>
                 <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', height: '200px', paddingBottom: '20px', borderBottom: '1px solid var(--border)' }}>
                     {performanceHistory.map((item, i) => (
                         <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', flex: 1 }}>

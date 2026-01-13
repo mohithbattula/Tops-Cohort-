@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     Users, Clock, Calendar, ChevronRight, MoreHorizontal,
-    CheckCircle2, AlertCircle, Timer, Plus, Star, X
+    CheckCircle2, AlertCircle, Timer, Plus, Star, X,
+    TrendingUp, Award, Briefcase, CheckCircle
 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import { useUser } from '../context/UserContext';
@@ -58,7 +59,13 @@ const DashboardHome = () => {
     // Mock Data
     const [employeeStats, setEmployeeStats] = useState({ active: 0, away: 0, offline: 0, total: 0 });
     const [teamAnalytics, setTeamAnalytics] = useState([]);
-    const [taskStats, setTaskStats] = useState({ pending: 0, inProgress: 0, completed: 0 });
+    const [taskStats, setTaskStats] = useState({ pending: 0, inProgress: 0, completed: 0, total: 0, completionRate: 0 });
+
+    // Team Performance Specific States
+    const [lifecycleDistribution, setLifecycleDistribution] = useState([]);
+    const [dailyProgress, setDailyProgress] = useState([]);
+    const [memberPerformance, setMemberPerformance] = useState([]);
+    const [performanceLoading, setPerformanceLoading] = useState(false);
 
     const [timeline, setTimeline] = useState([]);
     const [refreshTrigger, setRefreshTrigger] = useState(0);
@@ -132,29 +139,39 @@ const DashboardHome = () => {
                     eventsData = annData || [];
                 }
 
+                // NEW: Fetch ALL project memberships to map employees to projects for the analytics section
+                const { data: allMemberships } = await supabase
+                    .from('project_members')
+                    .select('user_id, project_id');
+                const memberships = allMemberships || [];
+
                 // 2. Fetch Attendance & Leaves for Stats Calculation
                 // Filter attendance/leaves by gathered employee IDs
                 const employeeIds = employees.map(e => e.id);
                 let activeCount = 0;
                 let absentCount = 0;
                 let activeList = [];
+                let attendanceData = [];
+                let leavesData = [];
 
                 if (employeeIds.length > 0) {
-                    const { data: attendanceData } = await supabase
+                    const { data: attData } = await supabase
                         .from('attendance')
                         .select('employee_id, clock_in, clock_out')
                         .eq('date', todayStr)
                         .in('employee_id', employeeIds);
+                    attendanceData = attData || [];
 
-                    const { data: leavesData } = await supabase
+                    const { data: lData } = await supabase
                         .from('leaves')
-                        .select('id')
+                        .select('id, employee_id') // Added employee_id to selection
                         .eq('status', 'approved')
                         .lte('from_date', todayStr)
                         .gte('to_date', todayStr)
                         .in('employee_id', employeeIds);
+                    leavesData = lData || [];
 
-                    if (attendanceData) {
+                    if (attendanceData.length > 0) {
                         const activeRecords = attendanceData.filter(a => a.clock_in && !a.clock_out);
                         activeCount = activeRecords.length;
 
@@ -162,69 +179,88 @@ const DashboardHome = () => {
                         const activeIds = activeRecords.map(a => a.employee_id);
                         activeList = employees.filter(e => activeIds.includes(e.id));
                     }
-                    absentCount = leavesData ? leavesData.length : 0;
+                    absentCount = leavesData.length;
                 }
 
                 setAllEmployees(employees); // For modal usage
 
-                // --- GLOBAL STATS CALCULATION (Organization-wide data for Employees Card) ---
-
-                // 1. Fetch Global Total Employees
-                const { count: globalTotalCount } = await supabase
-                    .from('profiles')
-                    .select('*', { count: 'exact', head: true });
-
-                // 2. Fetch Global Active (Clocked In)
-                const { data: globalActiveAttendance } = await supabase
-                    .from('attendance')
-                    .select('employee_id')
-                    .eq('date', todayStr)
-                    .not('clock_in', 'is', null)
-                    .is('clock_out', null);
-
-                // 3. Fetch Global Absent (On Leave)
-                const { count: globalAbsentCount } = await supabase
-                    .from('leaves')
-                    .select('*', { count: 'exact', head: true })
-                    .eq('status', 'approved')
-                    .lte('from_date', todayStr)
-                    .gte('to_date', todayStr);
-
-                let globalActiveList = [];
-                const globalActiveIds = globalActiveAttendance?.map(a => a.employee_id) || [];
-
-                // Get Profiles for Active List
-                if (globalActiveIds.length > 0) {
-                    const { data: globalActiveProfiles } = await supabase
-                        .from('profiles')
-                        .select('id, full_name, role, team_id')
-                        .in('id', globalActiveIds);
-                    globalActiveList = globalActiveProfiles || [];
-                }
-
-                setActiveEmployeesList(globalActiveList);
-
-                // Calculate Global Stats
-                const gTotal = globalTotalCount || 0;
-                const gActive = globalActiveIds.length;
-                const gAbsent = globalAbsentCount || 0;
-                const gOffline = Math.max(0, gTotal - gActive - gAbsent);
-
-                // Update Stats with GLOBAL values
+                // --- STATS UPDATE (Context Aware) ---
+                const offlineCount = Math.max(0, employees.length - activeCount - absentCount);
                 setEmployeeStats({
-                    total: gTotal,
-                    active: gActive,
-                    absent: gAbsent,
+                    total: employees.length,
+                    active: activeCount,
+                    absent: absentCount,
                     away: 0,
-                    offline: gOffline
+                    offline: offlineCount
                 });
+                setActiveEmployeesList(activeList);
 
                 if (tasks) {
+                    const completed = tasks.filter(t => ['completed', 'done'].includes(t.status?.toLowerCase()) || t.lifecycle_state === 'closed').length;
+                    const pending = tasks.filter(t => ['pending', 'to_do', 'to do'].includes(t.status?.toLowerCase())).length;
+                    const inProgress = tasks.filter(t => ['in_progress', 'in progress'].includes(t.status?.toLowerCase())).length;
+                    const total = tasks.length;
+                    const completionRate = total > 0 ? Math.round((completed / total) * 100) : 0;
+
                     setTaskStats({
-                        pending: tasks.filter(t => ['pending', 'to_do', 'to do'].includes(t.status?.toLowerCase())).length,
-                        inProgress: tasks.filter(t => ['in_progress', 'in progress'].includes(t.status?.toLowerCase())).length,
-                        completed: tasks.filter(t => ['completed', 'done'].includes(t.status?.toLowerCase())).length
+                        pending,
+                        inProgress,
+                        completed,
+                        total,
+                        completionRate
                     });
+
+                    // 1a. Process Lifecycle Distribution
+                    const lifecyclePhases = ['requirement_refiner', 'design_guidance', 'build_guidance', 'acceptance_criteria', 'deployment', 'closed'];
+                    const distribution = lifecyclePhases.map(phase => {
+                        const count = tasks.filter(t => t.lifecycle_state === phase).length;
+                        return {
+                            phase: phase.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()),
+                            count,
+                            percentage: total > 0 ? Math.round((count / total) * 100) : 0
+                        };
+                    });
+                    setLifecycleDistribution(distribution);
+
+                    // 1b. Process Daily Progress (Last 6 Days)
+                    const last6Days = [];
+                    for (let i = 5; i >= 0; i--) {
+                        const d = new Date();
+                        d.setDate(d.getDate() - i);
+                        const dayName = d.toLocaleString('default', { weekday: 'short' });
+                        const dateStr = d.toISOString().split('T')[0];
+
+                        const count = tasks.filter(t => {
+                            if (!t.updated_at && !t.created_at) return false;
+                            const tDate = new Date(t.updated_at || t.created_at).toISOString().split('T')[0];
+                            return (['completed', 'done'].includes(t.status?.toLowerCase()) || t.lifecycle_state === 'closed') &&
+                                tDate === dateStr;
+                        }).length;
+
+                        last6Days.push({ day: dayName, count });
+                    }
+                    setDailyProgress(last6Days);
+
+                    // 1c. Process Individual Member Performance
+                    const memberStats = employees.map(emp => {
+                        const memberTasks = tasks.filter(t => t.assigned_to === emp.id);
+                        const mCompleted = memberTasks.filter(t => ['completed', 'done'].includes(t.status?.toLowerCase()) || t.lifecycle_state === 'closed').length;
+                        const mActive = memberTasks.filter(t => t.status?.toLowerCase().includes('progress') || t.sub_state === 'in_progress').length;
+                        const mTotal = memberTasks.length;
+                        const mRate = mTotal > 0 ? Math.round((mCompleted / mTotal) * 100) : 0;
+
+                        return {
+                            id: emp.id,
+                            name: emp.full_name,
+                            email: emp.email || '',
+                            totalTasks: mTotal,
+                            completedTasks: mCompleted,
+                            activeTasks: mActive,
+                            completionRate: mRate
+                        };
+                    });
+                    memberStats.sort((a, b) => b.completionRate - a.completionRate);
+                    setMemberPerformance(memberStats);
                 }
 
                 // Process Events
@@ -279,8 +315,7 @@ const DashboardHome = () => {
 
                 setTimeline(combinedEvents);
 
-                // Fetch Project List & Analytics
-                // Fetch Project List & Analytics
+                // Fetch Project List
                 const { data: projectsData } = await supabase
                     .from('projects')
                     .select('id, name');
@@ -294,45 +329,39 @@ const DashboardHome = () => {
 
                 if (projects.length > 0) setAllTeams(projects);
 
-                // Fetch Global Tasks for Status Calculation (for ALL projects)
-                const { data: globalTasks } = await supabase
-                    .from('tasks')
-                    .select('id, status, project_id');
-                const allTasks = globalTasks || [];
-
-                if (projects) {
-                    const analytics = projects.map(project => {
-                        // Calculate status based on Global Tasks
-                        const projectTasks = allTasks.filter(t => t.project_id === project.id);
-
-                        const completedT = projectTasks.filter(t => ['completed', 'done'].includes(t.status?.toLowerCase())).length;
-                        const pendingT = projectTasks.filter(t => ['pending', 'to_do', 'to do'].includes(t.status?.toLowerCase())).length;
-                        const inProgressT = projectTasks.filter(t => ['in_progress', 'in progress'].includes(t.status?.toLowerCase())).length;
-
-                        const totalT = projectTasks.length;
-                        const performance = totalT > 0 ? Math.round((completedT / totalT) * 100) : 0;
-
-                        let status = 'Steady';
-                        let color = '#3b82f6'; // blue
-                        if (performance >= 80) { status = 'Excellent'; color = '#15803d'; }
-                        else if (performance >= 50) { status = 'Good'; color = '#0ea5e9'; }
-                        else if (performance > 0 && performance < 50) { status = 'Needs Improvement'; color = '#dc2626'; }
-                        else { status = 'No Activity'; color = '#94a3b8'; }
-
-                        return {
-                            id: project.id,
-                            name: project.name,
-                            count: 0,
-                            performance: performance,
-                            projects: 0,
-                            status: status,
-                            color: color,
-                            completedCount: completedT,
-                            inProgressCount: inProgressT,
-                            pendingCount: pendingT
-                        };
+                // 3. Process Student-Task Analytics (Exclude Completed)
+                if (employees.length > 0) {
+                    const studentTasks = [];
+                    employees.forEach(emp => {
+                        const empTasks = tasks.filter(t =>
+                            t.assigned_to === emp.id &&
+                            !['completed', 'done'].includes(t.status?.toLowerCase())
+                        );
+                        if (empTasks.length > 0) {
+                            empTasks.forEach(task => {
+                                studentTasks.push({
+                                    id: `${emp.id}-${task.id}`,
+                                    studentName: emp.full_name,
+                                    taskName: task.title,
+                                    status: task.status || 'Pending',
+                                    priority: task.priority
+                                });
+                            });
+                        } else {
+                            // Check if student had only completed tasks or no tasks at all
+                            const hasAnyTasks = tasks.some(t => t.assigned_to === emp.id);
+                            if (!hasAnyTasks) {
+                                studentTasks.push({
+                                    id: `${emp.id}-none`,
+                                    studentName: emp.full_name,
+                                    taskName: 'No tasks assigned',
+                                    status: 'N/A',
+                                    priority: 'none'
+                                });
+                            }
+                        }
                     });
-                    setTeamAnalytics(analytics);
+                    setTeamAnalytics(studentTasks);
                 }
 
             } catch (error) {
@@ -444,6 +473,30 @@ const DashboardHome = () => {
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '32px', paddingBottom: '32px' }}>
+            <style>{`
+                .chart-tooltip-dh { 
+                    opacity: 0; 
+                    transition: all 0.2s ease; 
+                    pointer-events: none;
+                    background-color: #0f172a;
+                    color: white;
+                    font-size: 0.65rem;
+                    padding: 4px 8px;
+                    border-radius: 6px;
+                    font-weight: 700;
+                    white-space: nowrap;
+                    box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+                    z-index: 10;
+                    position: absolute;
+                    top: -28px;
+                    left: 50%;
+                    transform: translateX(-50%);
+                }
+                .chart-bar-container-dh:hover .chart-tooltip-dh { 
+                    opacity: 1; 
+                    transform: translateX(-50%) translateY(-5px); 
+                }
+            `}</style>
 
             {/* Header */}
             <div>
@@ -560,70 +613,75 @@ const DashboardHome = () => {
                         </div>
                     </div>
 
-                    {/* Team Analytics Card (Green) - Moved to Bottom, Full Width */}
-                    <div style={{ backgroundColor: '#bbf7d0', borderRadius: '24px', padding: '24px', display: 'flex', flexDirection: 'column', minHeight: '200px' }}>
-                        <h3 style={{ fontSize: '1.2rem', fontWeight: 'bold', color: '#14532d', marginBottom: '20px' }}>Project Status:</h3>
+                    {/* Student Status Card (Green) - Detailed Task List */}
+                    <div style={{ backgroundColor: '#bbf7d0', borderRadius: '24px', padding: '24px', display: 'flex', flexDirection: 'column', maxHeight: '400px' }}>
+                        <h3 style={{ fontSize: '1.2rem', fontWeight: 'bold', color: '#14532d', marginBottom: '20px' }}>Student Status:</h3>
 
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                            {teamAnalytics.map((team) => (
+                        <div className="hide-scrollbar" style={{ display: 'flex', flexDirection: 'column', gap: '8px', overflowY: 'auto', paddingRight: '4px' }}>
+                            <style>{`
+                                .hide-scrollbar::-webkit-scrollbar {
+                                    display: none;
+                                }
+                                .hide-scrollbar {
+                                    -ms-overflow-style: none;
+                                    scrollbar-width: none;
+                                }
+                            `}</style>
+                            {/* Header Row */}
+                            <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 2fr 1fr', gap: '12px', padding: '0 16px 8px 16px', borderBottom: '1px solid rgba(20, 83, 45, 0.1)', fontSize: '0.75rem', fontWeight: 'bold', color: '#14532d', opacity: 0.6 }}>
+                                <span>STUDENT</span>
+                                <span>TASK</span>
+                                <span>STATUS</span>
+                            </div>
+
+                            {teamAnalytics.map((item) => (
                                 <div
-                                    key={team.id}
-                                    onClick={() => navigate('/manager-dashboard/analytics', { state: { teamId: team.id } })}
+                                    key={item.id}
                                     style={{
                                         backgroundColor: 'rgba(255, 255, 255, 0.6)',
-                                        borderRadius: '16px',
-                                        padding: '16px 20px',
-                                        cursor: 'pointer',
+                                        borderRadius: '12px',
+                                        padding: '12px 16px',
+                                        display: 'grid',
+                                        gridTemplateColumns: '1.5fr 2fr 1fr',
+                                        gap: '12px',
+                                        alignItems: 'center',
                                         transition: 'all 0.2s ease',
-                                        border: '1px solid rgba(255, 255, 255, 0.4)',
-                                        display: 'flex',
-                                        flexDirection: 'column',
-                                        gap: '12px'
+                                        border: '1px solid rgba(255, 255, 255, 0.4)'
                                     }}
                                     onMouseEnter={(e) => {
-                                        e.currentTarget.style.transform = 'translateY(-2px)';
                                         e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.9)';
-                                        e.currentTarget.style.boxShadow = '0 4px 6px -1px rgba(0, 0, 0, 0.05)';
+                                        e.currentTarget.style.transform = 'translateX(4px)';
                                     }}
                                     onMouseLeave={(e) => {
-                                        e.currentTarget.style.transform = 'translateY(0)';
                                         e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.6)';
-                                        e.currentTarget.style.boxShadow = 'none';
+                                        e.currentTarget.style.transform = 'translateX(0)';
                                     }}
                                 >
-                                    {/* Header: Name + Badge */}
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                        <h4 style={{ fontSize: '1rem', fontWeight: 'bold', color: '#14532d' }}>{team.name}</h4>
-                                        <span style={{
-                                            fontSize: '0.75rem',
-                                            fontWeight: 'bold',
-                                            color: team.color,
-                                            backgroundColor: '#fff',
-                                            padding: '6px 16px',
-                                            borderRadius: '999px',
-                                            boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
-                                        }}>
-                                            {team.status}
-                                        </span>
-                                    </div>
-
-                                    {/* Stats Row */}
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '24px', fontSize: '0.85rem', color: '#4b5563', flexWrap: 'wrap' }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                            <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#22c55e' }}></div>
-                                            <span>Completed: <span style={{ fontWeight: '600', color: '#1f2937' }}>{team.completedCount}</span></span>
-                                        </div>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                            <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#3b82f6' }}></div>
-                                            <span>In Progress: <span style={{ fontWeight: '600', color: '#1f2937' }}>{team.inProgressCount}</span></span>
-                                        </div>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                            <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#f59e0b' }}></div>
-                                            <span>Pending: <span style={{ fontWeight: '600', color: '#1f2937' }}>{team.pendingCount}</span></span>
-                                        </div>
-                                    </div>
+                                    <span style={{ fontSize: '0.9rem', fontWeight: '600', color: '#14532d' }}>{item.studentName}</span>
+                                    <span style={{ fontSize: '0.85rem', color: '#4b5563', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.taskName}>
+                                        {item.taskName}
+                                    </span>
+                                    <span style={{
+                                        fontSize: '0.7rem',
+                                        fontWeight: 'bold',
+                                        textAlign: 'center',
+                                        padding: '4px 8px',
+                                        borderRadius: '8px',
+                                        textTransform: 'uppercase',
+                                        backgroundColor: item.status?.toLowerCase().includes('completed') ? '#dcfce7' : item.status?.toLowerCase().includes('progress') ? '#dbeafe' : '#fef3c7',
+                                        color: item.status?.toLowerCase().includes('completed') ? '#166534' : item.status?.toLowerCase().includes('progress') ? '#1e40af' : '#92400e',
+                                        width: 'fit-content'
+                                    }}>
+                                        {item.status || 'Pending'}
+                                    </span>
                                 </div>
                             ))}
+
+                            {teamAnalytics.length === 0 && (
+                                <div style={{ textAlign: 'center', padding: '40px', color: '#64748b', fontStyle: 'italic' }}>
+                                    No students or tasks found.
+                                </div>
+                            )}
                         </div>
                     </div>
 

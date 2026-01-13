@@ -123,15 +123,12 @@ const ProjectManagement = ({ addToast = () => { } }) => {
 
     const addMemberToProject = async (projectId, userId, role) => {
         try {
-            // DB Role Mapping
-            const dbRole = role === 'student' ? 'employee' : role;
-
             const { error: memberError } = await supabase
                 .from('project_members')
                 .insert({
                     project_id: projectId,
                     user_id: userId,
-                    role: dbRole,
+                    role: role,
                     org_id: orgId
                 });
 
@@ -144,7 +141,7 @@ const ProjectManagement = ({ addToast = () => { } }) => {
                     .insert({
                         team_id: projectId,
                         profile_id: userId,
-                        role_in_project: dbRole,
+                        role_in_project: role,
                         org_id: orgId
                     });
                 if (teamError) console.warn('Team member sync warning:', teamError);
@@ -157,13 +154,10 @@ const ProjectManagement = ({ addToast = () => { } }) => {
     const addMember = async (userId) => {
         if (!selectedProject) return;
 
-        // Map 'student' to 'employee' for database compatibility
-        const dbRole = selectedRole === 'student' ? 'employee' : selectedRole;
-
         const insertData = {
             project_id: selectedProject.id,
             user_id: userId,
-            role: dbRole
+            role: selectedRole
         };
         console.log('🔍 Adding member with data:', insertData);
 
@@ -182,7 +176,7 @@ const ProjectManagement = ({ addToast = () => { } }) => {
             const teamMemberData = {
                 team_id: selectedProject.id,
                 profile_id: userId,
-                role_in_project: dbRole
+                role_in_project: selectedRole
             };
 
             const { error: teamError } = await supabase.from('team_members').insert(teamMemberData);
@@ -219,16 +213,12 @@ const ProjectManagement = ({ addToast = () => { } }) => {
 
     const updateMemberRole = async (member, newRole) => {
         try {
-            // Map 'student' to 'employee' for database compatibility if needed
-            // Assuming DB constraints allow 'employee', 'team_lead', 'manager'
-            const dbRole = newRole === 'student' ? 'employee' : newRole;
-
-            console.log(`Updating member ${member.id} role. UI Role: ${newRole}, DB Role: ${dbRole}`);
+            console.log(`Updating member ${member.id} role. UI Role: ${newRole}`);
 
             // Update project_members
             const { error: errorProject } = await supabase
                 .from('project_members')
-                .update({ role: dbRole })
+                .update({ role: newRole })
                 .eq('id', member.id);
 
             if (errorProject) {
@@ -241,7 +231,7 @@ const ProjectManagement = ({ addToast = () => { } }) => {
             if (member.project_id && member.user_id) {
                 const { error: errorTeam } = await supabase
                     .from('team_members')
-                    .update({ role_in_project: dbRole })
+                    .update({ role_in_project: newRole })
                     .eq('team_id', member.project_id)
                     .eq('profile_id', member.user_id);
 

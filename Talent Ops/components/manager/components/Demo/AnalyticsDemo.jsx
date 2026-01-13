@@ -1,482 +1,350 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { BarChart2, TrendingUp, Users, DollarSign, ChevronLeft, Award, Briefcase, Star } from 'lucide-react';
+import {
+    BarChart2,
+    TrendingUp,
+    Users,
+    Award,
+    Briefcase,
+    Clock,
+    CheckCircle,
+    ChevronLeft,
+    PieChart,
+    Activity
+} from 'lucide-react';
 import { supabase } from '../../../../lib/supabaseClient';
 
-const AnalyticsDemo = ({ currentProject, projectRole, userId }) => {
-    const [selectedTeam, setSelectedTeam] = useState(null);
-    const location = useLocation();
-
-    const [teams, setTeams] = useState([]);
-    const [employees, setEmployees] = useState({});
-    const [totalHeadcount, setTotalHeadcount] = useState(0);
+const AnalyticsDemo = ({ currentProject, projectRole, userId, hideHeader = false }) => {
     const [loading, setLoading] = useState(true);
+    const [performanceData, setPerformanceData] = useState({
+        stats: [],
+        dailyProgress: [],
+        lifecycleDistribution: [],
+        memberPerformance: [],
+        projectInfo: null
+    });
 
     useEffect(() => {
-        const fetchAnalyticsData = async () => {
+        const fetchDeepAnalytics = async () => {
             try {
                 setLoading(true);
+                const todayStr = new Date().toISOString().split('T')[0];
 
+                // 1. Fetch Employees
+                let employeesQuery = supabase.from('profiles').select('id, full_name, email, role');
                 if (currentProject?.id) {
-                    // --- PROJECT MODE ---
-                    console.log('Analytics: Fetching for Project', currentProject.name);
+                    const { data: members } = await supabase.from('project_members').select('user_id').eq('project_id', currentProject.id);
+                    if (members) employeesQuery = employeesQuery.in('id', members.map(m => m.user_id));
+                }
+                const { data: employees } = await employeesQuery;
 
-                    // 1. Fetch Project Members
-                    let query = supabase
-                        .from('project_members')
-                        .select('user_id, role')
-                        .eq('project_id', currentProject.id);
+                // 2. Fetch Tasks
+                let tasksQuery = supabase.from('tasks').select('*');
+                if (currentProject?.id) tasksQuery = tasksQuery.eq('project_id', currentProject.id);
+                const { data: tasks } = await tasksQuery;
 
-                    // If not manager/team_lead, show ONLY self
-                    if (!['manager', 'team_lead'].includes(projectRole)) {
-                        query = query.eq('user_id', userId);
-                    }
+                // 3. Process Stats
+                const totalEmployees = employees?.length || 0;
+                const totalTasks = tasks?.length || 0;
+                const completedTasks = tasks?.filter(t => ['completed', 'done'].includes(t.status?.toLowerCase()) || t.lifecycle_state === 'closed').length || 0;
+                const activeTasks = tasks?.filter(t => !['completed', 'done', 'closed'].includes(t.status?.toLowerCase()) && t.lifecycle_state !== 'closed').length || 0;
+                const completionRate = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
-                    const { data: members, error: membersError } = await query;
+                // 4. Daily Progress (Last 7 Days)
+                const last7Days = [];
+                for (let i = 5; i >= 0; i--) {
+                    const d = new Date();
+                    d.setDate(d.getDate() - i);
+                    const dayName = d.toLocaleString('default', { weekday: 'short' });
+                    const dateStr = d.toISOString().split('T')[0];
 
-                    if (membersError) throw membersError;
+                    const count = tasks?.filter(t => {
+                        if (!t.updated_at && !t.created_at) return false;
+                        const tDate = new Date(t.updated_at || t.created_at).toISOString().split('T')[0];
+                        return (['completed', 'done'].includes(t.status?.toLowerCase()) || t.lifecycle_state === 'closed') &&
+                            tDate === dateStr;
+                    }).length || 0;
 
-                    if (!members || members.length === 0) {
-                        setTeams([]);
-                        setEmployees({});
-                        setTotalHeadcount(0);
-                        return;
-                    }
-
-                    const memberIds = members.map(m => m.user_id);
-                    setTotalHeadcount(memberIds.length);
-
-                    // 2. Fetch Profiles
-                    const { data: profiles, error: profilesError } = await supabase
-                        .from('profiles')
-                        .select('id, full_name, role, team_id')
-                        .in('id', memberIds);
-
-                    if (profilesError) throw profilesError;
-
-                    // 3. Fetch Tasks (Scoped to Project)
-                    const { data: tasksData, error: tasksError } = await supabase
-                        .from('tasks')
-                        .select('id, status, assigned_to, updated_at')
-                        .eq('project_id', currentProject.id);
-
-                    if (tasksError) throw tasksError;
-
-                    // 4. Process Data
-                    let projectActiveTasks = 0;
-                    let projectCompletedTasks = 0;
-
-                    // Map profiles to analytics format
-                    const empList = profiles.map(emp => {
-                        // Find this user's project role if available, else profile role
-                        const pMember = members.find(m => m.user_id === emp.id);
-                        const displayRole = pMember?.role || emp.role;
-
-                        const empTasks = tasksData.filter(t => t.assigned_to === emp.id);
-                        const completedTasks = empTasks.filter(t => ['completed', 'done'].includes(t.status?.toLowerCase())).length;
-                        const activeEmpTasks = empTasks.filter(t => !['completed', 'done'].includes(t.status?.toLowerCase())).length;
-
-                        projectActiveTasks += activeEmpTasks;
-                        projectCompletedTasks += completedTasks;
-
-                        const totalTasks = empTasks.length;
-                        const performance = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
-
-                        return {
-                            id: emp.id,
-                            name: emp.full_name,
-                            role: displayRole, // Show their project role
-                            performance: performance,
-                            tasks: completedTasks,
-                            status: performance > 80 ? 'Top Performer' : performance < 50 ? 'Needs Improvement' : 'Steady'
-                        };
-                    });
-
-                    // Chart Data Calculation for Member View
-                    let last6MonthsData = [];
-                    if (!['manager', 'team_lead'].includes(projectRole) && empList.length > 0) {
-                        const today = new Date();
-                        const months = [];
-                        for (let i = 5; i >= 0; i--) {
-                            const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
-                            months.push(d);
-                        }
-
-                        last6MonthsData = months.map(monthDate => {
-                            const monthName = monthDate.toLocaleString('default', { month: 'short' });
-                            const year = monthDate.getFullYear();
-                            const monthIdx = monthDate.getMonth();
-
-                            const count = tasksData.filter(t => {
-                                if (t.assigned_to !== userId) return false;
-                                if (!['completed', 'done'].includes(t.status?.toLowerCase())) return false;
-                                if (!t.updated_at) return false;
-                                const tDate = new Date(t.updated_at);
-                                return tDate.getMonth() === monthIdx && tDate.getFullYear() === year;
-                            }).length;
-
-                            return { name: monthName, value: count };
-                        });
-                    }
-
-
-                    const avgPerformance = empList.length > 0
-                        ? Math.round(empList.reduce((acc, curr) => acc + curr.performance, 0) / empList.length)
-                        : 0;
-
-                    const projectStats = {
-                        id: currentProject.id,
-                        name: currentProject.name,
-                        lead: 'N/A', // Could fetch project lead
-                        count: empList.length,
-                        activeTasks: projectActiveTasks,
-                        completedTasks: projectCompletedTasks, // Store total completed too
-                        performance: avgPerformance,
-                        color: '#8b5cf6',
-                        chartData: last6MonthsData // Attach chart data
-                    };
-
-                    setTeams([projectStats]);
-                    setEmployees({ [currentProject.id]: empList });
-                    setSelectedTeam(projectStats); // Auto-select the project
-
-                } else {
-                    // --- ORGANIZATION MODE (Legacy) ---
-                    // Fetch Total Headcount
-                    const { count, error: countError } = await supabase
-                        .from('profiles')
-                        .select('*', { count: 'exact', head: true });
-
-                    if (!countError) setTotalHeadcount(count || 0);
-
-                    // Fetch Teams
-                    const { data: teamsData, error: teamsError } = await supabase
-                        .from('teams')
-                        .select('id, team_name');
-
-                    if (teamsError) throw teamsError;
-
-                    // Fetch Employees
-                    const { data: employeesData, error: employeesError } = await supabase
-                        .from('profiles')
-                        .select('id, full_name, role, team_id');
-
-                    if (employeesError) throw employeesError;
-
-                    // Fetch Tasks (Global)
-                    const { data: tasksData, error: tasksError } = await supabase
-                        .from('tasks')
-                        .select('id, status, assigned_to');
-
-                    if (tasksError) throw tasksError;
-
-                    // Process Data
-                    const employeesByTeam = {};
-                    const teamStats = [];
-
-                    if (teamsData) {
-                        teamsData.forEach(team => {
-                            const teamEmployees = employeesData.filter(e => e.team_id === team.id);
-                            let teamActiveTasks = 0;
-
-                            const empList = teamEmployees.map(emp => {
-                                const empTasks = tasksData.filter(t => t.assigned_to === emp.id);
-                                const completedTasks = empTasks.filter(t => ['completed', 'done'].includes(t.status?.toLowerCase())).length;
-                                const activeEmpTasks = empTasks.filter(t => !['completed', 'done'].includes(t.status?.toLowerCase())).length;
-
-                                teamActiveTasks += activeEmpTasks;
-
-                                const totalTasks = empTasks.length;
-                                const performance = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
-
-                                return {
-                                    id: emp.id,
-                                    name: emp.full_name,
-                                    role: emp.role,
-                                    performance: performance,
-                                    tasks: completedTasks,
-                                    status: performance > 80 ? 'Top Performer' : performance < 50 ? 'Needs Improvement' : 'Steady'
-                                };
-                            });
-
-                            employeesByTeam[team.id] = empList;
-
-                            const avgPerformance = empList.length > 0
-                                ? Math.round(empList.reduce((acc, curr) => acc + curr.performance, 0) / empList.length)
-                                : 0;
-
-                            teamStats.push({
-                                id: team.id,
-                                name: team.team_name,
-                                lead: 'N/A',
-                                count: teamEmployees.length,
-                                activeTasks: teamActiveTasks,
-                                performance: avgPerformance,
-                                color: ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6'][Math.floor(Math.random() * 4)]
-                            });
-                        });
-                    }
-                    setTeams(teamStats);
-                    setEmployees(employeesByTeam);
+                    last7Days.push({ name: dayName, value: count });
                 }
 
+                // 5. Lifecycle Distribution
+                const lifecyclePhases = ['requirement_refiner', 'design_guidance', 'build_guidance', 'acceptance_criteria', 'deployment', 'closed'];
+                const distribution = lifecyclePhases.map(phase => {
+                    const count = tasks?.filter(t => t.lifecycle_state === phase).length || 0;
+                    return {
+                        phase: phase.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()),
+                        count,
+                        percentage: totalTasks > 0 ? Math.round((count / totalTasks) * 100) : 0
+                    };
+                });
+
+                // 6. Member Performance Leaderboard
+                const members = employees?.map(emp => {
+                    const empTasks = tasks?.filter(t => t.assigned_to === emp.id) || [];
+                    const mCompleted = empTasks.filter(t => ['completed', 'done'].includes(t.status?.toLowerCase()) || t.lifecycle_state === 'closed').length;
+                    const mTotal = empTasks.length;
+                    const mRate = mTotal > 0 ? Math.round((mCompleted / mTotal) * 100) : 0;
+
+                    return {
+                        name: emp.full_name,
+                        role: emp.role === 'employee' ? 'Student' : emp.role,
+                        completion: mRate,
+                        tasks: mTotal,
+                        completed: mCompleted,
+                        status: mRate > 80 ? 'Top Performer' : mRate > 50 ? 'Steady' : 'Needs Improvement'
+                    };
+                }).sort((a, b) => b.completion - a.completion) || [];
+
+                const getHealthStatus = (rate) => {
+                    if (rate >= 90) return { status: 'Elite', color: '#8b5cf6', bgColor: '#ede9fe' };
+                    if (rate >= 70) return { status: 'Excellent', color: '#10b981', bgColor: '#d1fae5' };
+                    if (rate >= 50) return { status: 'Stable', color: '#3b82f6', bgColor: '#dbeafe' };
+                    if (rate >= 30) return { status: 'At Risk', color: '#f59e0b', bgColor: '#fef3c7' };
+                    return { status: 'Critical', color: '#ef4444', bgColor: '#fee2e2' };
+                };
+                const health = getHealthStatus(completionRate);
+
+                setPerformanceData({
+                    stats: [
+                        { label: 'Completion Rate', value: `${completionRate}%`, icon: Award, color: '#f59e0b', bgColor: '#fef3c7' },
+                        { label: 'Total Headcount', value: totalEmployees, icon: Users, color: '#3b82f6', bgColor: '#dbeafe' },
+                        { label: 'Active Tasks', value: activeTasks, icon: Activity, color: '#8b5cf6', bgColor: '#ede9fe' },
+                        { label: 'Project Health', value: health.status, icon: TrendingUp, color: health.color, bgColor: health.bgColor },
+                    ],
+                    dailyProgress: last7Days,
+                    lifecycleDistribution: distribution,
+                    memberPerformance: members,
+                    projectInfo: currentProject
+                });
+
             } catch (error) {
-                console.error('Error fetching analytics:', error);
+                console.error('Error fetching deep analytics:', error);
             } finally {
                 setLoading(false);
             }
         };
 
-        fetchAnalyticsData();
-    }, [currentProject?.id]); // Re-run when project changes
+        fetchDeepAnalytics();
+    }, [currentProject?.id]);
 
-    // Auto-select team from router state if not in project mode
-    useEffect(() => {
-        if (!currentProject && location.state?.teamId && teams.length > 0) {
-            const team = teams.find(t => t.id === location.state.teamId);
-            if (team) setSelectedTeam(team);
-        }
-    }, [location.state, teams, currentProject]);
-
-    const currentEmployees = selectedTeam ? (employees[selectedTeam.id] || []) : [];
-
-    if (loading) return <div style={{ padding: '40px', textAlign: 'center' }}>Loading analytics...</div>;
-
-    // Calculate Global Stats
-    const allEmployees = Object.values(employees).flat();
-    const globalHeadcountVal = totalHeadcount;
-
-    const globalPerformance = allEmployees.length > 0
-        ? Math.round(allEmployees.reduce((acc, emp) => acc + emp.performance, 0) / allEmployees.length)
-        : 0;
-
-    // --- RENDER LOGIC ---
-    const isMemberView = selectedTeam && currentProject && !['manager', 'team_lead'].includes(projectRole);
+    if (loading) return (
+        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '400px' }}>
+            <div style={{ textAlign: 'center' }}>
+                <div style={{ width: '40px', height: '40px', border: '4px solid #f3f4f6', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 16px' }}></div>
+                <p style={{ color: '#64748b', fontWeight: 500 }}>Gathering intelligence...</p>
+                <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+            </div>
+        </div>
+    );
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-xl)' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '32px', animation: 'fadeIn 0.5s ease-out' }}>
+            <style>{`
+                @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+                .chart-bar:hover { filter: brightness(1.1); transform: scaleX(1.05); }
+                .chart-tooltip { 
+                    opacity: 0; 
+                    transition: all 0.2s ease; 
+                    pointer-events: none;
+                }
+                .chart-bar-container:hover .chart-tooltip { 
+                    opacity: 1; 
+                    transform: translateX(-50%) translateY(-5px); 
+                }
+            `}</style>
 
-            {/* Header / Navigation */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-md)' }}>
-                {/* Only show back button if NOT in project constrained mode */}
-                {selectedTeam && !currentProject && (
-                    <button
-                        onClick={() => setSelectedTeam(null)}
-                        style={{
-                            display: 'flex', alignItems: 'center', gap: '4px',
-                            color: 'var(--text-secondary)', fontWeight: 600,
-                            padding: '8px 12px', borderRadius: '8px',
-                            backgroundColor: 'var(--surface)', border: '1px solid var(--border)'
-                        }}
-                    >
-                        <ChevronLeft size={16} /> Back to Overview
-                    </button>
-                )}
-                <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>
-                    {isMemberView ? 'My Analytics' : (selectedTeam ? `${selectedTeam.name} Analytics` : 'Organization Overview')}
-                </h2>
-            </div>
-
-            {/* View Switching: Member vs Manager/Admin */}
-            {isMemberView ? (
-                // --- MEMBER VIEW (My Analytics) ---
-                <>
-                    {/* Member Stats Cards */}
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 'var(--spacing-lg)' }}>
-                        {[
-                            { label: 'Task Completion Rate', value: `${selectedTeam.performance}%`, icon: Award, color: '#f59e0b' },
-                            { label: 'Tasks Completed', value: selectedTeam.completedTasks || 0, icon: Briefcase, color: '#3b82f6' },
-                            { label: 'Active Tasks', value: selectedTeam.activeTasks, icon: Star, color: '#8b5cf6' },
-                            { label: 'Attendance Rate', value: '0%', icon: TrendingUp, color: '#10b981' },
-                        ].map((stat, i) => (
-                            <div key={i} style={{ backgroundColor: 'var(--surface)', padding: 'var(--spacing-lg)', borderRadius: '16px', boxShadow: 'var(--shadow-sm)', border: '1px solid #e2e8f0' }}>
-                                <div style={{ marginBottom: '16px' }}>
-                                    <div style={{ display: 'inline-flex', padding: '10px', borderRadius: '12px', backgroundColor: stat.color + '20', color: stat.color }}>
-                                        <stat.icon size={20} />
-                                    </div>
-                                </div>
-                                <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginBottom: '4px' }}>{stat.label}</p>
-                                <h3 style={{ fontSize: '1.75rem', fontWeight: 'bold' }}>{stat.value}</h3>
-                            </div>
-                        ))}
+            {/* Header */}
+            {!hideHeader && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+                    <div>
+                        <h2 style={{ fontSize: '1.75rem', fontWeight: 800, color: '#0f172a', marginBottom: '4px' }}>
+                            Performance Intelligence
+                        </h2>
+                        <p style={{ color: '#64748b', fontSize: '0.95rem' }}>
+                            {performanceData.projectInfo ? performanceData.projectInfo.name : 'Organization Overview'} • Real-time metrics
+                        </p>
                     </div>
-
-                    {/* Member Chart (Last 6 Months) */}
-                    <div style={{ backgroundColor: 'var(--surface)', padding: '24px', borderRadius: '16px', boxShadow: 'var(--shadow-sm)', border: '1px solid #e2e8f0' }}>
-                        <h3 style={{ fontSize: '1.1rem', fontWeight: 'bold', marginBottom: '24px' }}>Tasks Completed (Last 6 Months)</h3>
-
-                        <div style={{ height: '300px', display: 'flex', alignItems: 'flex-end', gap: '32px', paddingBottom: '20px', paddingLeft: '20px' }}>
-                            {selectedTeam.chartData && selectedTeam.chartData.map((data, index) => {
-                                // Find max value for scaling (min 10 to avoid huge bars for small numbers)
-                                const maxVal = Math.max(...selectedTeam.chartData.map(d => d.value), 5);
-                                const heightPercentage = (data.value / maxVal) * 100;
-
-                                return (
-                                    <div key={index} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
-                                        <div style={{
-                                            position: 'relative',
-                                            width: '40px',
-                                            height: '100%',
-                                            display: 'flex',
-                                            alignItems: 'flex-end',
-                                            justifyContent: 'center'
-                                        }}>
-                                            <div style={{
-                                                width: '100%',
-                                                height: `${Math.max(heightPercentage, 2)}%`, // Min height 2% for visibility
-                                                backgroundColor: '#3b82f6',
-                                                borderRadius: '8px 8px 0 0',
-                                                transition: 'height 0.3s ease'
-                                            }} title={`${data.value} tasks`}>
-                                            </div>
-                                            {/* Tooltip-like number above bar */}
-                                            {data.value > 0 && (
-                                                <span style={{ position: 'absolute', bottom: `${Math.max(heightPercentage, 2) + 5}%`, fontSize: '0.85rem', fontWeight: 600, color: '#3b82f6' }}>
-                                                    {data.value}
-                                                </span>
-                                            )}
-                                        </div>
-                                        <span style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 500 }}>{data.name}</span>
-                                    </div>
-                                );
-                            })}
+                    <div style={{ display: 'flex', gap: '12px' }}>
+                        <div style={{ padding: '8px 16px', backgroundColor: '#f1f5f9', borderRadius: '12px', fontSize: '0.85rem', fontWeight: 600, color: '#475569' }}>
+                            Last updated: Just now
                         </div>
                     </div>
-                </>
-            ) : (
-                // --- MANAGER / ORG VIEW (Existing) ---
-                <>
-                    {/* Top Stats Row (Context Aware) */}
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 'var(--spacing-lg)' }}>
-                        {[
-                            { label: 'Avg Performance', value: selectedTeam ? `${selectedTeam.performance}%` : `${globalPerformance}%`, change: '0%', icon: Award, color: '#f59e0b' },
-                            { label: 'Total Headcount', value: selectedTeam ? selectedTeam.count : globalHeadcountVal, change: '0', icon: Users, color: '#3b82f6' },
-                            { label: selectedTeam ? 'Active Tasks' : 'Active Projects', value: selectedTeam ? selectedTeam.activeTasks : teams.length, change: '0', icon: Briefcase, color: '#8b5cf6' },
-                            { label: 'Retention Rate', value: '0%', change: '0%', icon: TrendingUp, color: '#10b981' },
-                        ].map((stat, i) => (
-                            <div key={i} style={{ backgroundColor: 'var(--surface)', padding: 'var(--spacing-lg)', borderRadius: '16px', boxShadow: 'var(--shadow-sm)' }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: 'var(--spacing-md)' }}>
-                                    <div style={{ padding: '10px', borderRadius: '12px', backgroundColor: stat.color + '20', color: stat.color }}>
-                                        <stat.icon size={20} />
-                                    </div>
-                                    <span style={{ fontSize: '0.875rem', color: 'var(--success)', fontWeight: 600 }}>
-                                        {stat.change}
-                                    </span>
-                                </div>
-                                <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>{stat.label}</p>
-                                <h3 style={{ fontSize: '1.5rem', fontWeight: 'bold', marginTop: '4px' }}>{stat.value}</h3>
-                            </div>
-                        ))}
-                    </div>
-
-                    {/* Main Content Area */}
-                    {!selectedTeam ? (
-                        // Teams Grid View (Org Mode)
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 'var(--spacing-lg)' }}>
-                            {teams.length > 0 ? teams.map((team) => (
-                                <div
-                                    key={team.id}
-                                    onClick={() => setSelectedTeam(team)}
-                                    style={{
-                                        backgroundColor: 'var(--surface)', padding: 'var(--spacing-xl)', borderRadius: '16px',
-                                        boxShadow: 'var(--shadow-sm)', cursor: 'pointer', border: '1px solid transparent',
-                                        transition: 'all 0.2s ease'
-                                    }}
-                                    onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--primary)'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
-                                    onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'transparent'; e.currentTarget.style.transform = 'translateY(0)'; }}
-                                >
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--spacing-lg)' }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                            <div style={{ width: '48px', height: '48px', borderRadius: '12px', backgroundColor: team.color + '20', color: team.color, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                                <Briefcase size={24} />
-                                            </div>
-                                            <div>
-                                                <h3 style={{ fontSize: '1.25rem', fontWeight: 'bold' }}>{team.name}</h3>
-                                                <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>Lead: {team.lead}</p>
-                                            </div>
-                                        </div>
-                                        <div style={{ textAlign: 'right' }}>
-                                            <p style={{ fontSize: '1.5rem', fontWeight: 'bold', color: team.color }}>{team.performance}%</p>
-                                            <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Avg Score</p>
-                                        </div>
-                                    </div>
-
-                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--spacing-md)' }}>
-                                        <div style={{ backgroundColor: 'var(--background)', padding: '12px', borderRadius: '8px' }}>
-                                            <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Employees</p>
-                                            <p style={{ fontWeight: 600, fontSize: '1.1rem' }}>{team.count}</p>
-                                        </div>
-                                        <div style={{ backgroundColor: 'var(--background)', padding: '12px', borderRadius: '8px' }}>
-                                            <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Active Tasks</p>
-                                            <p style={{ fontWeight: 600, fontSize: '1.1rem' }}>{team.activeTasks}</p>
-                                        </div>
-                                    </div>
-                                </div>
-                            )) : (
-                                <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>
-                                    No active projects (teams) found.
-                                </div>
-                            )}
-                        </div>
-                    ) : (
-                        // Employee List View (Project/Team Detail)
-                        <div style={{ backgroundColor: 'var(--surface)', borderRadius: '16px', boxShadow: 'var(--shadow-sm)', overflow: 'hidden' }}>
-                            <div style={{ padding: 'var(--spacing-lg)', borderBottom: '1px solid var(--border)' }}>
-                                <h3 style={{ fontSize: '1.1rem', fontWeight: 'bold' }}>Team Members</h3>
-                            </div>
-                            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                                <thead>
-                                    <tr style={{ borderBottom: '1px solid var(--border)', textAlign: 'left' }}>
-                                        <th style={{ padding: '16px', color: 'var(--text-secondary)', fontSize: '0.875rem', fontWeight: 600 }}>Employee</th>
-                                        <th style={{ padding: '16px', color: 'var(--text-secondary)', fontSize: '0.875rem', fontWeight: 600 }}>Role</th>
-                                        <th style={{ padding: '16px', color: 'var(--text-secondary)', fontSize: '0.875rem', fontWeight: 600 }}>Performance</th>
-                                        <th style={{ padding: '16px', color: 'var(--text-secondary)', fontSize: '0.875rem', fontWeight: 600 }}>Tasks Completed</th>
-                                        <th style={{ padding: '16px', color: 'var(--text-secondary)', fontSize: '0.875rem', fontWeight: 600 }}>Status</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {currentEmployees.map((emp, i) => (
-                                        <tr key={i} style={{ borderBottom: '1px solid var(--border)' }}>
-                                            <td style={{ padding: '16px', fontWeight: 500 }}>{emp.name}</td>
-                                            <td style={{ padding: '16px', color: 'var(--text-secondary)' }}>
-                                                {emp.role}
-                                            </td>
-                                            <td style={{ padding: '16px' }}>
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                    <div style={{ flex: 1, height: '6px', width: '80px', backgroundColor: 'var(--background)', borderRadius: '3px' }}>
-                                                        <div style={{ width: `${emp.performance}%`, height: '100%', backgroundColor: emp.performance > 90 ? 'var(--success)' : emp.performance > 80 ? 'var(--warning)' : 'var(--danger)', borderRadius: '3px' }}></div>
-                                                    </div>
-                                                    <span style={{ fontSize: '0.875rem', fontWeight: 600 }}>{emp.performance}%</span>
-                                                </div>
-                                            </td>
-                                            <td style={{ padding: '16px' }}>{emp.tasks}</td>
-                                            <td style={{ padding: '16px' }}>
-                                                <span style={{
-                                                    padding: '4px 10px', borderRadius: '12px', fontSize: '0.75rem', fontWeight: 600,
-                                                    backgroundColor: emp.status === 'Top Performer' ? '#dcfce7' : emp.status === 'Needs Improvement' ? '#fee2e2' : '#e0f2fe',
-                                                    color: emp.status === 'Top Performer' ? '#166534' : emp.status === 'Needs Improvement' ? '#991b1b' : '#075985'
-                                                }}>
-                                                    {emp.status}
-                                                </span>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                    {currentEmployees.length === 0 && (
-                                        <tr>
-                                            <td colSpan={5} style={{ padding: '24px', textAlign: 'center', color: 'var(--text-secondary)' }}>
-                                                No team members found in this project.
-                                            </td>
-                                        </tr>
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-                </>
+                </div>
             )}
 
+            {/* Stats Grid */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '20px' }}>
+                {performanceData.stats.map((stat, i) => (
+                    <div key={i} style={{ backgroundColor: 'white', padding: '24px', borderRadius: '20px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                        <div style={{ width: '44px', height: '44px', borderRadius: '12px', backgroundColor: stat.bgColor, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <stat.icon size={22} color={stat.color} />
+                        </div>
+                        <div>
+                            <p style={{ color: '#64748b', fontSize: '0.8rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.025em', marginBottom: '4px' }}>{stat.label}</p>
+                            <h3 style={{ fontSize: '1.75rem', fontWeight: 800, color: '#0f172a' }}>{stat.value}</h3>
+                        </div>
+                    </div>
+                ))}
+            </div>
+
+            {/* Main Charts Row */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: '24px' }}>
+                {/* Daily Trends */}
+                <div style={{ backgroundColor: 'white', padding: '32px', borderRadius: '24px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '40px' }}>
+                        <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#0f172a' }}>Daily Tasks Completed</h3>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#10b981', fontSize: '0.85rem', fontWeight: 600 }}>
+                            <TrendingUp size={16} /> Activity last 6 days
+                        </div>
+                    </div>
+                    <div style={{ height: '240px', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', paddingBottom: '24px', position: 'relative' }}>
+                        {/* Horizontal Grid Lines */}
+                        <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: '60px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', zIndex: 0 }}>
+                            {[1, 2, 3].map(i => <div key={i} style={{ borderBottom: '1px dashed #f1f5f9', width: '100%' }}></div>)}
+                        </div>
+
+                        {performanceData.dailyProgress.map((data, i) => {
+                            const maxVal = Math.max(...performanceData.dailyProgress.map(d => d.value), 5);
+                            const height = (data.value / maxVal) * 100;
+                            return (
+                                <div key={i} style={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', zIndex: 1 }}>
+                                    <div className="chart-bar-container" style={{ position: 'relative', width: '32px', flex: 1, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', marginBottom: '16px', cursor: 'pointer' }}>
+                                        <div
+                                            className="chart-bar"
+                                            style={{
+                                                width: '100%',
+                                                height: `${Math.max(height, 5)}%`,
+                                                backgroundColor: '#3b82f6',
+                                                borderRadius: '8px 8px 0 0',
+                                                background: 'linear-gradient(to top, #3b82f6, #60a5fa)',
+                                                transition: 'all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)'
+                                            }}
+                                        >
+                                            {data.value > 0 && (
+                                                <div className="chart-tooltip" style={{ position: 'absolute', top: '-28px', left: '50%', transform: 'translateX(-50%)', backgroundColor: '#0f172a', color: 'white', fontSize: '0.7rem', padding: '4px 8px', borderRadius: '6px', fontWeight: 700, whiteSpace: 'nowrap', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)', zIndex: 10 }}>
+                                                    {data.value} tasks
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b' }}>{data.name}</span>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+
+                {/* Lifecycle Distribution */}
+                <div style={{ backgroundColor: 'white', padding: '32px', borderRadius: '24px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)' }}>
+                    <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#0f172a', marginBottom: '32px' }}>Workflow Stages</h3>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                        {performanceData.lifecycleDistribution.map((item, i) => (
+                            <div key={i}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+                                    <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#1e293b' }}>{item.phase}</span>
+                                    <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#64748b' }}>{item.count}</span>
+                                </div>
+                                <div style={{ width: '100%', height: '8px', backgroundColor: '#f1f5f9', borderRadius: '4px', overflow: 'hidden' }}>
+                                    <div style={{
+                                        width: `${item.percentage}%`,
+                                        height: '100%',
+                                        background: [
+                                            'linear-gradient(to right, #ef4444, #f87171)',
+                                            'linear-gradient(to right, #f59e0b, #fbbf24)',
+                                            'linear-gradient(to right, #3b82f6, #60a5fa)',
+                                            'linear-gradient(to right, #8b5cf6, #a78bfa)',
+                                            'linear-gradient(to right, #06b6d4, #22d3ee)',
+                                            'linear-gradient(to right, #10b981, #34d399)'
+                                        ][i % 6],
+                                        borderRadius: '4px',
+                                        transition: 'width 1s ease-in-out'
+                                    }}></div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            </div>
+
+            {/* Individual Performance Leaderboard */}
+            <div style={{ backgroundColor: 'white', borderRadius: '24px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)', overflow: 'hidden' }}>
+                <div style={{ padding: '24px 32px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#0f172a' }}>Performance Leaderboard</h3>
+                    <div style={{ color: '#64748b', fontSize: '0.85rem' }}>
+                        Showing {performanceData.memberPerformance.length} members
+                    </div>
+                </div>
+                <div style={{ overflowX: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                        <thead>
+                            <tr style={{ backgroundColor: '#f8fafc', textAlign: 'left' }}>
+                                <th style={{ padding: '16px 32px', fontSize: '0.75rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>Member</th>
+                                <th style={{ padding: '16px 32px', fontSize: '0.75rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>Progress</th>
+                                <th style={{ padding: '16px 32px', fontSize: '0.75rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>Completed</th>
+                                <th style={{ padding: '16px 32px', fontSize: '0.75rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {performanceData.memberPerformance.map((member, i) => (
+                                <tr key={i} style={{ borderBottom: '1px solid #f1f5f9', transition: 'background 0.2s' }}>
+                                    <td style={{ padding: '20px 32px' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                            <div style={{ width: '36px', height: '36px', borderRadius: '10px', backgroundColor: '#eff6ff', color: '#1d4ed8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '0.9rem' }}>
+                                                {member.name.charAt(0)}
+                                            </div>
+                                            <div>
+                                                <p style={{ fontWeight: 600, color: '#0f172a', fontSize: '0.95rem' }}>{member.name}</p>
+                                                <p style={{ fontSize: '0.75rem', color: '#64748b' }}>{member.role}</p>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td style={{ padding: '20px 32px' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                            <div style={{ flex: 1, minWidth: '100px', height: '8px', backgroundColor: '#f1f5f9', borderRadius: '4px', overflow: 'hidden' }}>
+                                                <div style={{
+                                                    width: `${member.completion}%`,
+                                                    height: '100%',
+                                                    backgroundColor: member.completion > 80 ? '#10b981' : member.completion > 50 ? '#f59e0b' : '#ef4444',
+                                                    borderRadius: '4px'
+                                                }}></div>
+                                            </div>
+                                            <span style={{ fontWeight: 700, fontSize: '0.9rem', color: '#0f172a' }}>{member.completion}%</span>
+                                        </div>
+                                    </td>
+                                    <td style={{ padding: '20px 32px' }}>
+                                        <div style={{ fontSize: '0.9rem', color: '#0f172a', fontWeight: 600 }}>
+                                            {member.completed} <span style={{ color: '#94a3b8', fontWeight: 400 }}>/ {member.tasks} tasks</span>
+                                        </div>
+                                    </td>
+                                    <td style={{ padding: '20px 32px' }}>
+                                        <span style={{
+                                            padding: '6px 12px',
+                                            borderRadius: '8px',
+                                            fontSize: '0.75rem',
+                                            fontWeight: 700,
+                                            backgroundColor: member.status === 'Top Performer' ? '#d1fae5' : member.status === 'Steady' ? '#fef3c7' : '#fee2e2',
+                                            color: member.status === 'Top Performer' ? '#065f46' : member.status === 'Steady' ? '#92400e' : '#991b1b'
+                                        }}>
+                                            {member.status}
+                                        </span>
+                                    </td>
+                                </tr>
+                            ))}
+                            {performanceData.memberPerformance.length === 0 && (
+                                <tr>
+                                    <td colSpan={4} style={{ padding: '40px', textAlign: 'center', color: '#64748b', fontStyle: 'italic' }}>
+                                        No performance data recorded for this cycle.
+                                    </td>
+                                </tr>
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
         </div>
     );
 };
 
 export default AnalyticsDemo;
+

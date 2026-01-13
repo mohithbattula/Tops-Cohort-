@@ -14,7 +14,9 @@ export const UserProvider = ({ children }) => {
     const [lastActive, setLastActive] = useState('Now');
     const [userId, setUserId] = useState(null);
     const [teamId, setTeamId] = useState(null);
+    const [orgId, setOrgId] = useState(null);
     const [orgName, setOrgName] = useState('');
+    const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         const fetchUserData = async () => {
@@ -38,17 +40,14 @@ export const UserProvider = ({ children }) => {
                         setUserRole('User');
                         setTeamId(null);
                         setOrgId(null);
-                        return;
-                    }
-
-                    if (profile) {
+                    } else if (profile) {
                         setUserName(profile.full_name || profile.email || 'User');
                         setUserRole(profile.role || 'User');
                         setOrgId(profile.org_id);
                         const fetchedOrgName = profile.organizations?.name || (Array.isArray(profile.organizations) ? profile.organizations[0]?.name : '');
                         setOrgName(fetchedOrgName);
 
-                        // Fetch project assignment to replace deprecated team_id
+                        // Fetch project assignment
                         const { data: projectMember } = await supabase
                             .from('project_members')
                             .select('project_id')
@@ -73,6 +72,8 @@ export const UserProvider = ({ children }) => {
                 setTeamId(null);
                 setOrgId(null);
                 setOrgName('');
+            } finally {
+                setLoading(false);
             }
         };
 
@@ -91,7 +92,8 @@ export const UserProvider = ({ children }) => {
             userStatus, setUserStatus,
             userTask, setUserTask,
             lastActive, setLastActive,
-            setTeamId // Exposed for switching projects
+            setTeamId,
+            loading
         }}>
             {children}
         </UserContext.Provider>

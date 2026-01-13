@@ -16,6 +16,7 @@ export const UserProvider = ({ children }) => {
     const [teamId, setTeamId] = useState(null);
     const [orgId, setOrgId] = useState(null);
     const [orgName, setOrgName] = useState('');
+    const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         const fetchUserData = async () => {
@@ -113,6 +114,8 @@ export const UserProvider = ({ children }) => {
                 console.error('Error in fetchUserData:', err);
                 setUserName('User');
                 setUserRole('User');
+            } finally {
+                setLoading(false);
             }
         };
 
@@ -130,7 +133,8 @@ export const UserProvider = ({ children }) => {
             userId,      // Expose userId
             teamId,      // Expose teamId or userTeamId (to avoid conflict with currentTeam which seems to be a filter)
             orgId,        // Expose orgId
-            orgName       // Expose orgName
+            orgName,      // Expose orgName
+            loading       // Expose loading state
         }}>
             {children}
         </UserContext.Provider>

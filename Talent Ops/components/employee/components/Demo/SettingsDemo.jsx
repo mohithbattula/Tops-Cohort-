@@ -178,12 +178,12 @@ const SettingsDemo = () => {
                     const { data: projectAssignments } = await supabase
                         .from('project_members')
                         .select(`
-                            project_role,
+                            role,
                             projects:project_id (
                                 name
                             )
                         `)
-                        .eq('employee_id', user.id);
+                        .eq('user_id', user.id);
 
                     // Combine primary project with additional assignments
                     const allProjects = [];
@@ -195,7 +195,7 @@ const SettingsDemo = () => {
                             .filter(assignment => assignment.projects?.name !== primaryProject?.projectName)
                             .map(assignment => ({
                                 projectName: assignment.projects?.name || 'Unknown Project',
-                                role: assignment.project_role || 'Member'
+                                role: assignment.role || 'Member'
                             }));
                         allProjects.push(...additionalProjects);
                     }
@@ -635,7 +635,7 @@ const SettingsDemo = () => {
                         </div>
                     </div>
 
-                    {/* Team */}
+                    {/* Project */}
                     <div>
                         <label style={{
                             display: 'block',
@@ -645,7 +645,7 @@ const SettingsDemo = () => {
                             marginBottom: '8px'
                         }}>
                             <Users size={16} style={{ display: 'inline', marginRight: '6px', verticalAlign: 'middle' }} />
-                            Team
+                            Project
                         </label>
                         <div style={{
                             padding: '12px 16px',
@@ -655,151 +655,13 @@ const SettingsDemo = () => {
                             color: 'var(--text-primary)',
                             fontWeight: 500
                         }}>
-                            {teamName || 'No team assigned'}
+                            {projectRoles.length > 0 ? projectRoles[0].projectName : 'No project assigned'}
                         </div>
                     </div>
                 </div>
             </div>
 
-            {/* Work Information Card */}
-            <div style={{
-                backgroundColor: 'var(--surface)',
-                borderRadius: '12px',
-                padding: '24px',
-                marginBottom: '24px',
-                boxShadow: 'var(--shadow-sm)',
-                border: '1px solid var(--border)'
-            }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '24px' }}>
-                    <Users size={24} color="var(--primary)" />
-                    <h3 style={{ fontSize: '1.25rem', fontWeight: 'bold' }}>Work Information</h3>
-                </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
-                    {/* Job Title */}
-                    <div>
-                        <label style={{
-                            display: 'block',
-                            fontSize: '0.875rem',
-                            fontWeight: 600,
-                            color: 'var(--text-secondary)',
-                            marginBottom: '8px'
-                        }}>
-                            Job Title
-                        </label>
-                        <div style={{
-                            padding: '12px 16px',
-                            backgroundColor: 'var(--background)',
-                            borderRadius: '8px',
-                            border: '1px solid var(--border)',
-                            color: 'var(--text-primary)',
-                            fontWeight: 500
-                        }}>
-                            {userProfile?.job_title || 'Not assigned'}
-                        </div>
-                    </div>
-
-                    {/* Employment Type */}
-                    <div>
-                        <label style={{
-                            display: 'block',
-                            fontSize: '0.875rem',
-                            fontWeight: 600,
-                            color: 'var(--text-secondary)',
-                            marginBottom: '8px'
-                        }}>
-                            Employment Type
-                        </label>
-                        <div style={{
-                            padding: '12px 16px',
-                            backgroundColor: 'var(--background)',
-                            borderRadius: '8px',
-                            border: '1px solid var(--border)',
-                            color: 'var(--text-primary)',
-                            fontWeight: 500
-                        }}>
-                            {userProfile?.employment_type || 'Not specified'}
-                        </div>
-                    </div>
-
-                    {/* Department */}
-                    <div>
-                        <label style={{
-                            display: 'block',
-                            fontSize: '0.875rem',
-                            fontWeight: 600,
-                            color: 'var(--text-secondary)',
-                            marginBottom: '8px'
-                        }}>
-                            Department
-                        </label>
-                        <div style={{
-                            padding: '12px 16px',
-                            backgroundColor: 'var(--background)',
-                            borderRadius: '8px',
-                            border: '1px solid var(--border)',
-                            color: 'var(--text-primary)',
-                            fontWeight: 500
-                        }}>
-                            {departmentName || 'Not assigned'}
-                        </div>
-                    </div>
-
-                    {/* Project */}
-                    <div style={{ gridColumn: projectRoles.length > 1 ? '1 / -1' : 'auto' }}>
-                        <label style={{
-                            display: 'block',
-                            fontSize: '0.875rem',
-                            fontWeight: 600,
-                            color: 'var(--text-secondary)',
-                            marginBottom: '8px'
-                        }}>
-                            Project{projectRoles.length > 1 ? 's' : ''}
-                        </label>
-                        {projectRoles.length > 0 ? (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                {projectRoles.map((assignment, index) => (
-                                    <div key={index} style={{
-                                        padding: '12px 16px',
-                                        backgroundColor: 'var(--background)',
-                                        borderRadius: '8px',
-                                        border: '1px solid var(--border)',
-                                        color: 'var(--text-primary)',
-                                        fontWeight: 500,
-                                        display: 'flex',
-                                        justifyContent: 'space-between',
-                                        alignItems: 'center'
-                                    }}>
-                                        <span>{assignment.projectName}</span>
-                                        <span style={{
-                                            fontSize: '0.75rem',
-                                            padding: '4px 12px',
-                                            borderRadius: '12px',
-                                            backgroundColor: '#e0f2fe',
-                                            color: '#075985',
-                                            fontWeight: 600
-                                        }}>
-                                            {assignment.role}
-                                        </span>
-                                    </div>
-                                ))}
-                            </div>
-                        ) : (
-                            <div style={{
-                                padding: '12px 16px',
-                                backgroundColor: 'var(--background)',
-                                borderRadius: '8px',
-                                border: '1px solid var(--border)',
-                                color: 'var(--text-secondary)',
-                                fontWeight: 500,
-                                fontStyle: 'italic'
-                            }}>
-                                No project assigned
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </div>
 
             {/* Compensation Details Card */}
             {compensationData && (

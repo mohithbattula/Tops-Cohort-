@@ -38,7 +38,7 @@ export const StudentDashboard = () => {
                                 <Route path="/" element={<Navigate to="dashboard" replace />} />
                                 <Route path="dashboard" element={<DashboardHome />} />
                                 <Route path="analytics" element={<ModulePage title="My Analytics" type="analytics" />} />
-                                <Route path="employees" element={<ModulePage title="Project Documents" type="project-documents" />} />
+                                <Route path="documents" element={<ModulePage title="Project Documents" type="project-documents" />} />
                                 {/* Real Task Routes */}
                                 <Route path="my-tasks" element={<MyTasksPage />} />
                                 <Route path="team-tasks" element={<TeamTasksPage />} />

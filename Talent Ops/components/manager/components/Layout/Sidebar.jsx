@@ -39,9 +39,9 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
         project: true
     });
 
-    const { currentProject, setCurrentProject, userProjects, projectRole } = useProject();
+    const { currentProject, setCurrentProject, userProjects, projectRole, loading: projectLoading } = useProject();
     const { unreadCount } = useMessages();
-    const { orgName } = useUser();
+    const { orgName, loading: userLoading } = useUser();
     const [showProjectPicker, setShowProjectPicker] = useState(false);
 
     const getRoleBadge = (role) => {
@@ -82,31 +82,31 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
             { icon: Users, label: 'Team Members', path: '/manager-dashboard/employees' },
             { icon: FileText, label: 'Project Documents', path: '/manager-dashboard/documents' },
             { icon: User, label: 'My Tasks', path: '/manager-dashboard/personal-tasks' },
-            { icon: BarChart2, label: 'Analytics', path: '/manager-dashboard/analytics' },
+            { icon: BarChart2, label: 'Team Performance', path: '/manager-dashboard/analytics' },
             { icon: Network, label: 'Hierarchy', path: '/manager-dashboard/project-hierarchy' },
         ],
         employee: [
             { icon: Users, label: 'Team Members', path: '/manager-dashboard/employees' },
             { icon: FileText, label: 'Project Documents', path: '/manager-dashboard/documents' },
             { icon: User, label: 'My Tasks', path: '/manager-dashboard/personal-tasks' },
-            { icon: BarChart2, label: 'Analytics', path: '/manager-dashboard/analytics' },
+            { icon: BarChart2, label: 'Team Performance', path: '/manager-dashboard/analytics' },
             { icon: Network, label: 'Hierarchy', path: '/manager-dashboard/project-hierarchy' },
         ],
         team_lead: [
             { icon: Users, label: 'Team Members', path: '/manager-dashboard/employees' },
             { icon: ListTodo, label: 'All Project Tasks', path: '/manager-dashboard/tasks' },
             { icon: User, label: 'My Tasks', path: '/manager-dashboard/personal-tasks' },
-            { icon: BarChart2, label: 'Analytics', path: '/manager-dashboard/analytics' },
+            { icon: BarChart2, label: 'Team Performance', path: '/manager-dashboard/analytics' },
             { icon: Network, label: 'Hierarchy', path: '/manager-dashboard/project-hierarchy' },
-            { icon: FileText, label: 'Documents', path: '/manager-dashboard/documents' },
+            { icon: FileText, label: 'Project Documents', path: '/manager-dashboard/documents' },
         ],
         manager: [
             { icon: Users, label: 'Team Members', path: '/manager-dashboard/employees' },
             { icon: ListTodo, label: 'All Project Tasks', path: '/manager-dashboard/tasks' },
             { icon: User, label: 'My Tasks', path: '/manager-dashboard/personal-tasks' },
-            { icon: BarChart2, label: 'Analytics', path: '/manager-dashboard/analytics' },
+            { icon: BarChart2, label: 'Team Performance', path: '/manager-dashboard/analytics' },
             { icon: Network, label: 'Project Hierarchy', path: '/manager-dashboard/project-hierarchy' },
-            { icon: FileText, label: 'Documents', path: '/manager-dashboard/documents' },
+            { icon: FileText, label: 'Project Documents', path: '/manager-dashboard/documents' },
         ]
     };
 
@@ -121,8 +121,8 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
         const allowedOrg = ['Dashboard', 'Announcements', 'Org Hierarchy', 'Messages'];
         finalOrgMenuItems = orgMenuItems.filter(item => allowedOrg.includes(item.label));
 
-        // Project Section: Team members, All Project Tasks, Analytics, Project Hierarchy
-        const allowedProject = ['Team Members', 'All Project Tasks', 'Analytics', 'Project Hierarchy'];
+        // Project Section: Team members, All Project Tasks, Analytics, Project Hierarchy, Documents
+        const allowedProject = ['Team Members', 'All Project Tasks', 'Team Performance', 'Project Hierarchy', 'Documents', 'Project Documents'];
         finalProjectMenuItems = projectMenuItems.filter(item => allowedProject.includes(item.label));
     }
 
@@ -250,38 +250,45 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
                 zIndex: 1000,
                 transition: 'width 0.3s ease'
             }}>
-            {/* Logo */}
-            <div style={{
-                marginBottom: '20px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: isCollapsed ? 'center' : 'space-between',
-                height: '40px'
-            }}>
-                {!isCollapsed && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <h1 style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>Talent Ops</h1>
+            {(userLoading || projectLoading) ? (
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: '12px', opacity: 0.6 }}>
+                    <div className="sidebar-loader" style={{ width: '24px', height: '24px', border: '2px solid rgba(255,255,255,0.1)', borderTopColor: 'white', borderRadius: '50%', animation: 'sidebar-spin 1s linear infinite' }} />
+                    {!isCollapsed && <span style={{ fontSize: '0.8rem', fontWeight: 500 }}>Loading...</span>}
+                </div>
+            ) : (
+                <>
+                    {/* Logo */}
+                    <div style={{
+                        marginBottom: '20px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: isCollapsed ? 'center' : 'space-between',
+                        height: '40px'
+                    }}>
+                        {!isCollapsed && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                <h1 style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>Talent Ops</h1>
+                            </div>
+                        )}
+                        <button
+                            onClick={toggleSidebar}
+                            style={{
+                                background: 'rgba(255,255,255,0.1)',
+                                border: 'none',
+                                color: 'white',
+                                cursor: 'pointer',
+                                padding: '6px',
+                                borderRadius: '6px',
+                                display: 'flex'
+                            }}
+                        >
+                            {isCollapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
+                        </button>
                     </div>
-                )}
-                <button
-                    onClick={toggleSidebar}
-                    style={{
-                        background: 'rgba(255,255,255,0.1)',
-                        border: 'none',
-                        color: 'white',
-                        cursor: 'pointer',
-                        padding: '6px',
-                        borderRadius: '6px',
-                        display: 'flex'
-                    }}
-                >
-                    {isCollapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
-                </button>
-            </div>
 
-            {/* Hide scrollbar styles */}
-            <style>
-                {`
+                    {/* Hide scrollbar styles */}
+                    <style>
+                        {`
                     .no-scrollbar::-webkit-scrollbar {
                         display: none;
                     }
@@ -289,233 +296,238 @@ const Sidebar = ({ isCollapsed, toggleSidebar, onMouseEnter, onMouseLeave }) => 
                         -ms-overflow-style: none;  /* IE and Edge */
                         scrollbar-width: none;  /* Firefox */
                     }
+                    @keyframes sidebar-spin {
+                        to { transform: rotate(360deg); }
+                    }
                 `}
-            </style>
+                    </style>
 
-            {/* Scrollable Nav */}
-            <nav className="no-scrollbar" style={{
-                maxHeight: 'calc(100vh - 180px)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '8px',
-                overflowY: 'auto',
-                overflowX: 'hidden',
-                paddingRight: '4px',
-                marginBottom: 'auto'
-            }}>
-                {/* Organization Section */}
-                {renderSectionHeader(Building2, orgName === 'Cohort' ? 'Cohort' : 'Organization', 'organization')}
-                {expandedMenus.organization && !isCollapsed && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '8px' }}>
-                        {finalOrgMenuItems.map((item, idx) => renderMenuItem(item, idx, 'org'))}
-                    </div>
-                )}
-                {isCollapsed && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '8px' }}>
-                        {finalOrgMenuItems.map((item, idx) => renderMenuItem(item, idx, 'org'))}
-                    </div>
-                )}
-
-                {/* Project Section */}
-                {userProjects.length > 0 && (
-                    <>
-                        {/* Project Switcher Card */}
-                        {!isCollapsed && (
-                            <div style={{
-                                marginBottom: '12px',
-                                position: 'relative'
-                            }}>
-                                <div style={{
-                                    fontSize: '0.7rem',
-                                    color: '#94a3b8',
-                                    marginBottom: '8px',
-                                    fontWeight: 600,
-                                    paddingLeft: '4px'
-                                }}>
-                                    CURRENT PROJECT
-                                </div>
-                                <button
-                                    onClick={() => setShowProjectPicker(!showProjectPicker)}
-                                    style={{
-                                        width: '100%',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'space-between',
-                                        background: 'rgba(255,255,255,0.03)',
-                                        border: '1px solid rgba(255,255,255,0.1)',
-                                        borderRadius: '8px',
-                                        padding: '10px 12px',
-                                        color: 'white',
-                                        cursor: 'pointer',
-                                        fontSize: '0.9rem',
-                                        fontWeight: 500,
-                                        transition: 'all 0.2s'
-                                    }}
-                                    onMouseEnter={(e) => {
-                                        e.currentTarget.style.background = 'rgba(255,255,255,0.06)';
-                                        e.currentTarget.style.borderColor = 'rgba(255,255,255,0.2)';
-                                    }}
-                                    onMouseLeave={(e) => {
-                                        e.currentTarget.style.background = 'rgba(255,255,255,0.03)';
-                                        e.currentTarget.style.borderColor = 'rgba(255,255,255,0.1)';
-                                    }}
-                                >
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        <span style={{
-                                            width: '8px',
-                                            height: '8px',
-                                            borderRadius: '50%',
-                                            background: getRoleBadge(projectRole).color
-                                        }} />
-                                        <span>{currentProject?.name || 'Select...'}</span>
-                                    </div>
-                                    <ChevronDown size={16} style={{ transform: showProjectPicker ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s' }} />
-                                </button>
-
-                                {/* Dropdown */}
-                                {showProjectPicker && (
-                                    <div style={{
-                                        position: 'absolute',
-                                        top: '100%',
-                                        left: 0,
-                                        right: 0,
-                                        background: '#2a2a4a',
-                                        borderRadius: '8px',
-                                        marginTop: '4px',
-                                        boxShadow: '0 10px 40px rgba(0,0,0,0.4)',
-                                        zIndex: 100,
-                                        overflow: 'hidden'
-                                    }}>
-                                        {userProjects.map((project) => (
-                                            <button
-                                                key={project.id}
-                                                onClick={() => {
-                                                    setCurrentProject(project.id);
-                                                    setShowProjectPicker(false);
-                                                }}
-                                                style={{
-                                                    width: '100%',
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    justifyContent: 'space-between',
-                                                    padding: '12px 14px',
-                                                    border: 'none',
-                                                    background: currentProject?.id === project.id ? 'rgba(139,92,246,0.3)' : 'transparent',
-                                                    color: 'white',
-                                                    cursor: 'pointer',
-                                                    textAlign: 'left',
-                                                    borderBottom: '1px solid rgba(255,255,255,0.1)'
-                                                }}
-                                                onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255,255,255,0.1)'}
-                                                onMouseLeave={(e) => e.currentTarget.style.background = currentProject?.id === project.id ? 'rgba(139,92,246,0.3)' : 'transparent'}
-                                            >
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                                    <span style={{
-                                                        width: '10px',
-                                                        height: '10px',
-                                                        borderRadius: '50%',
-                                                        background: getRoleBadge(project.role).color,
-                                                        flexShrink: 0
-                                                    }} />
-                                                    <div>
-                                                        <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>{project.name}</div>
-                                                        <div style={{ fontSize: '0.7rem', opacity: 0.6 }}>{getRoleBadge(project.role).label}</div>
-                                                    </div>
-                                                </div>
-                                                {currentProject?.id === project.id && <Check size={16} style={{ color: '#8b5cf6' }} />}
-                                            </button>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                        )}
-
-                        {/* Project Menu Items */}
-                        {renderSectionHeader(FolderKanban, currentProject?.name || 'Project', 'project')}
-                        {expandedMenus.project && !isCollapsed && (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                                {finalProjectMenuItems.map((item, idx) => renderMenuItem(item, idx, 'proj'))}
+                    {/* Scrollable Nav */}
+                    <nav className="no-scrollbar" style={{
+                        maxHeight: 'calc(100vh - 180px)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '8px',
+                        overflowY: 'auto',
+                        overflowX: 'hidden',
+                        paddingRight: '4px',
+                        marginBottom: 'auto'
+                    }}>
+                        {/* Organization Section */}
+                        {renderSectionHeader(Building2, orgName === 'Cohort' ? 'Cohort' : 'Organization', 'organization')}
+                        {expandedMenus.organization && !isCollapsed && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '8px' }}>
+                                {finalOrgMenuItems.map((item, idx) => renderMenuItem(item, idx, 'org'))}
                             </div>
                         )}
                         {isCollapsed && (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                                {finalProjectMenuItems.map((item, idx) => renderMenuItem(item, idx, 'proj'))}
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '8px' }}>
+                                {finalOrgMenuItems.map((item, idx) => renderMenuItem(item, idx, 'org'))}
                             </div>
                         )}
-                    </>
-                )}
-            </nav>
 
-            {/* Logout */}
-            <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '12px', marginTop: '12px' }}>
-                <button
-                    onClick={() => navigate('/manager-dashboard/settings')}
-                    style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: isCollapsed ? 'center' : 'flex-start',
-                        gap: '10px',
-                        padding: '12px',
-                        borderRadius: '8px',
-                        width: '100%',
-                        border: 'none',
-                        cursor: 'pointer',
-                        background: location.pathname === '/manager-dashboard/settings' ? 'var(--accent)' : 'transparent',
-                        color: location.pathname === '/manager-dashboard/settings' ? 'white' : 'rgba(255,255,255,0.7)',
-                        fontWeight: 600,
-                        fontSize: '0.9rem',
-                        marginBottom: '8px'
-                    }}
-                    onMouseEnter={(e) => {
-                        if (location.pathname !== '/manager-dashboard/settings') {
-                            e.currentTarget.style.background = 'rgba(255,255,255,0.1)';
-                            e.currentTarget.style.color = 'white';
-                        }
-                    }}
-                    onMouseLeave={(e) => {
-                        if (location.pathname !== '/manager-dashboard/settings') {
-                            e.currentTarget.style.background = 'transparent';
-                            e.currentTarget.style.color = 'rgba(255,255,255,0.7)';
-                        }
-                    }}
-                >
-                    <Settings size={18} />
-                    {!isCollapsed && <span>Profile</span>}
-                </button>
+                        {/* Project Section */}
+                        {userProjects.length > 0 && (
+                            <>
+                                {/* Project Switcher Card */}
+                                {!isCollapsed && (
+                                    <div style={{
+                                        marginBottom: '12px',
+                                        position: 'relative'
+                                    }}>
+                                        <div style={{
+                                            fontSize: '0.7rem',
+                                            color: '#94a3b8',
+                                            marginBottom: '8px',
+                                            fontWeight: 600,
+                                            paddingLeft: '4px'
+                                        }}>
+                                            CURRENT PROJECT
+                                        </div>
+                                        <button
+                                            onClick={() => setShowProjectPicker(!showProjectPicker)}
+                                            style={{
+                                                width: '100%',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                background: 'rgba(255,255,255,0.03)',
+                                                border: '1px solid rgba(255,255,255,0.1)',
+                                                borderRadius: '8px',
+                                                padding: '10px 12px',
+                                                color: 'white',
+                                                cursor: 'pointer',
+                                                fontSize: '0.9rem',
+                                                fontWeight: 500,
+                                                transition: 'all 0.2s'
+                                            }}
+                                            onMouseEnter={(e) => {
+                                                e.currentTarget.style.background = 'rgba(255,255,255,0.06)';
+                                                e.currentTarget.style.borderColor = 'rgba(255,255,255,0.2)';
+                                            }}
+                                            onMouseLeave={(e) => {
+                                                e.currentTarget.style.background = 'rgba(255,255,255,0.03)';
+                                                e.currentTarget.style.borderColor = 'rgba(255,255,255,0.1)';
+                                            }}
+                                        >
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                <span style={{
+                                                    width: '8px',
+                                                    height: '8px',
+                                                    borderRadius: '50%',
+                                                    background: getRoleBadge(projectRole).color
+                                                }} />
+                                                <span>{currentProject?.name || 'Select...'}</span>
+                                            </div>
+                                            <ChevronDown size={16} style={{ transform: showProjectPicker ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s' }} />
+                                        </button>
 
-                <button
-                    onClick={async () => {
-                        try {
-                            sessionStorage.setItem('manual_logout', 'true');
-                            await supabase.auth.signOut();
-                        } catch (error) {
-                            console.error('Logout error:', error);
-                        } finally {
-                            window.location.href = '/login';
-                        }
-                    }}
-                    style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: isCollapsed ? 'center' : 'flex-start',
-                        gap: '10px',
-                        padding: '12px',
-                        borderRadius: '8px',
-                        width: '100%',
-                        border: 'none',
-                        cursor: 'pointer',
-                        background: 'rgba(239, 68, 68, 0.15)',
-                        color: '#f87171',
-                        fontWeight: 600,
-                        fontSize: '0.9rem'
-                    }}
-                    onMouseEnter={(e) => { e.currentTarget.style.background = '#ef4444'; e.currentTarget.style.color = 'white'; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(239, 68, 68, 0.15)'; e.currentTarget.style.color = '#f87171'; }}
-                >
-                    <LogOut size={18} />
-                    {!isCollapsed && <span>Logout</span>}
-                </button>
-            </div>
+                                        {/* Dropdown */}
+                                        {showProjectPicker && (
+                                            <div style={{
+                                                position: 'absolute',
+                                                top: '100%',
+                                                left: 0,
+                                                right: 0,
+                                                background: '#2a2a4a',
+                                                borderRadius: '8px',
+                                                marginTop: '4px',
+                                                boxShadow: '0 10px 40px rgba(0,0,0,0.4)',
+                                                zIndex: 100,
+                                                overflow: 'hidden'
+                                            }}>
+                                                {userProjects.map((project) => (
+                                                    <button
+                                                        key={project.id}
+                                                        onClick={() => {
+                                                            setCurrentProject(project.id);
+                                                            setShowProjectPicker(false);
+                                                        }}
+                                                        style={{
+                                                            width: '100%',
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            justifyContent: 'space-between',
+                                                            padding: '12px 14px',
+                                                            border: 'none',
+                                                            background: currentProject?.id === project.id ? 'rgba(139,92,246,0.3)' : 'transparent',
+                                                            color: 'white',
+                                                            cursor: 'pointer',
+                                                            textAlign: 'left',
+                                                            borderBottom: '1px solid rgba(255,255,255,0.1)'
+                                                        }}
+                                                        onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255,255,255,0.1)'}
+                                                        onMouseLeave={(e) => e.currentTarget.style.background = currentProject?.id === project.id ? 'rgba(139,92,246,0.3)' : 'transparent'}
+                                                    >
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                                            <span style={{
+                                                                width: '10px',
+                                                                height: '10px',
+                                                                borderRadius: '50%',
+                                                                background: getRoleBadge(project.role).color,
+                                                                flexShrink: 0
+                                                            }} />
+                                                            <div>
+                                                                <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>{project.name}</div>
+                                                                <div style={{ fontSize: '0.7rem', opacity: 0.6 }}>{getRoleBadge(project.role).label}</div>
+                                                            </div>
+                                                        </div>
+                                                        {currentProject?.id === project.id && <Check size={16} style={{ color: '#8b5cf6' }} />}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+
+                                {/* Project Menu Items */}
+                                {renderSectionHeader(FolderKanban, currentProject?.name || 'Project', 'project')}
+                                {expandedMenus.project && !isCollapsed && (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                                        {finalProjectMenuItems.map((item, idx) => renderMenuItem(item, idx, 'proj'))}
+                                    </div>
+                                )}
+                                {isCollapsed && (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                                        {finalProjectMenuItems.map((item, idx) => renderMenuItem(item, idx, 'proj'))}
+                                    </div>
+                                )}
+                            </>
+                        )}
+                    </nav>
+
+                    {/* Logout */}
+                    <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '12px', marginTop: '12px' }}>
+                        <button
+                            onClick={() => navigate('/manager-dashboard/settings')}
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: isCollapsed ? 'center' : 'flex-start',
+                                gap: '10px',
+                                padding: '12px',
+                                borderRadius: '8px',
+                                width: '100%',
+                                border: 'none',
+                                cursor: 'pointer',
+                                background: location.pathname === '/manager-dashboard/settings' ? 'var(--accent)' : 'transparent',
+                                color: location.pathname === '/manager-dashboard/settings' ? 'white' : 'rgba(255,255,255,0.7)',
+                                fontWeight: 600,
+                                fontSize: '0.9rem',
+                                marginBottom: '8px'
+                            }}
+                            onMouseEnter={(e) => {
+                                if (location.pathname !== '/manager-dashboard/settings') {
+                                    e.currentTarget.style.background = 'rgba(255,255,255,0.1)';
+                                    e.currentTarget.style.color = 'white';
+                                }
+                            }}
+                            onMouseLeave={(e) => {
+                                if (location.pathname !== '/manager-dashboard/settings') {
+                                    e.currentTarget.style.background = 'transparent';
+                                    e.currentTarget.style.color = 'rgba(255,255,255,0.7)';
+                                }
+                            }}
+                        >
+                            <Settings size={18} />
+                            {!isCollapsed && <span>Profile</span>}
+                        </button>
+
+                        <button
+                            onClick={async () => {
+                                try {
+                                    sessionStorage.setItem('manual_logout', 'true');
+                                    await supabase.auth.signOut();
+                                } catch (error) {
+                                    console.error('Logout error:', error);
+                                } finally {
+                                    window.location.href = '/login';
+                                }
+                            }}
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: isCollapsed ? 'center' : 'flex-start',
+                                gap: '10px',
+                                padding: '12px',
+                                borderRadius: '8px',
+                                width: '100%',
+                                border: 'none',
+                                cursor: 'pointer',
+                                background: 'rgba(239, 68, 68, 0.15)',
+                                color: '#f87171',
+                                fontWeight: 600,
+                                fontSize: '0.9rem'
+                            }}
+                            onMouseEnter={(e) => { e.currentTarget.style.background = '#ef4444'; e.currentTarget.style.color = 'white'; }}
+                            onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(239, 68, 68, 0.15)'; e.currentTarget.style.color = '#f87171'; }}
+                        >
+                            <LogOut size={18} />
+                            {!isCollapsed && <span>Logout</span>}
+                        </button>
+                    </div>
+                </>
+            )}
         </aside>
     );
 };

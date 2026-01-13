@@ -90,8 +90,8 @@ const ProjectHierarchyDemo = ({ isEditingEnabled = false }) => {
 
                         const projectManagers = projectTeamMembers.filter(p => getProjectRole(p) === 'manager');
 
-                        const leads = projectTeamMembers.filter(p => getProjectRole(p) === 'team_lead');
-                        const staff = projectTeamMembers.filter(p => getProjectRole(p) === 'employee');
+                        const leads = projectTeamMembers.filter(p => ['team_lead', 'consultant'].includes(getProjectRole(p)));
+                        const staff = projectTeamMembers.filter(p => ['employee', 'student'].includes(getProjectRole(p)));
 
                         projectsMap.push({
                             id: project.id,
@@ -302,7 +302,7 @@ const ProjectHierarchyDemo = ({ isEditingEnabled = false }) => {
                         >
                             <option value="manager">Project Manager</option>
                             <option value="team_lead">Team Lead</option>
-                            <option value="employee">Employee</option>
+                            <option value="student">Student</option>
                         </select>
                     </div>
 
@@ -874,7 +874,7 @@ const ProjectHierarchyDemo = ({ isEditingEnabled = false }) => {
     };
 
     return (
-        <div style={{ height: '100%', width: '100%', overflow: 'hidden', position: 'relative', backgroundColor: '#f8fafc' }}>
+        <div style={{ minHeight: '70vh', width: '100%', overflow: 'hidden', position: 'relative', backgroundColor: '#f8fafc', borderRadius: '24px' }}>
             <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'auto', padding: '40px' }}>
                 <div style={{ minWidth: 'max-content', paddingBottom: '40px', zoom: scale, transition: 'zoom 0.2s' }}>
 

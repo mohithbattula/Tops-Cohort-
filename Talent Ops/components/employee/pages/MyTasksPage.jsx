@@ -649,14 +649,14 @@ const MyTasksPage = () => {
                                                         <Eye size={12} />
                                                         View
                                                     </button>
-                                                    {(task.sub_state === 'in_progress' || task.sub_state === 'pending_validation') && (
+                                                    {(task.sub_state === 'in_progress' || task.sub_state === 'pending_validation' || task.sub_state === 'rejected') && (
                                                         <button
                                                             onClick={() => openProofModal(task)}
                                                             disabled={uploading}
                                                             style={{
                                                                 padding: '6px 10px',
                                                                 borderRadius: '6px',
-                                                                backgroundColor: task.sub_state === 'pending_validation' ? '#f59e0b' : '#8b5cf6',
+                                                                backgroundColor: task.sub_state === 'pending_validation' ? '#f59e0b' : (task.sub_state === 'rejected' ? '#dc2626' : '#8b5cf6'),
                                                                 color: 'white',
                                                                 border: 'none',
                                                                 fontWeight: 500,
@@ -668,11 +668,11 @@ const MyTasksPage = () => {
                                                                 transition: 'background-color 0.2s',
                                                                 whiteSpace: 'nowrap'
                                                             }}
-                                                            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = task.sub_state === 'pending_validation' ? '#d97706' : '#7c3aed'}
-                                                            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = task.sub_state === 'pending_validation' ? '#f59e0b' : '#8b5cf6'}
+                                                            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = task.sub_state === 'pending_validation' ? '#d97706' : (task.sub_state === 'rejected' ? '#b91c1c' : '#7c3aed')}
+                                                            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = task.sub_state === 'pending_validation' ? '#f59e0b' : (task.sub_state === 'rejected' ? '#dc2626' : '#8b5cf6')}
                                                         >
                                                             <Upload size={12} />
-                                                            {task.sub_state === 'pending_validation' ? 'Update Proof' : 'Submit'}
+                                                            {task.sub_state === 'pending_validation' ? 'Update Proof' : (task.sub_state === 'rejected' ? 'Re-submit' : 'Submit')}
                                                         </button>
                                                     )}
                                                     <button

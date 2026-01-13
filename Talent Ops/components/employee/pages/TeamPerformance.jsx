@@ -17,7 +17,7 @@ const TeamPerformance = () => {
         teamMembers: 0
     });
     const [lifecycleDistribution, setLifecycleDistribution] = useState([]);
-    const [monthlyProgress, setMonthlyProgress] = useState([]);
+    const [dailyProgress, setDailyProgress] = useState([]);
     const [memberPerformance, setMemberPerformance] = useState([]);
 
     useEffect(() => {
@@ -73,26 +73,24 @@ const TeamPerformance = () => {
             });
             setLifecycleDistribution(distribution);
 
-            // Calculate monthly progress (last 6 months)
-            const last6Months = [];
+            // Calculate daily progress (last 6 days)
+            const last6Days = [];
             for (let i = 5; i >= 0; i--) {
                 const d = new Date();
-                d.setMonth(d.getMonth() - i);
-                const monthName = d.toLocaleString('default', { month: 'short' });
-                const monthNum = d.getMonth();
-                const year = d.getFullYear();
+                d.setDate(d.getDate() - i);
+                const dayName = d.toLocaleString('default', { weekday: 'short' });
+                const dateStr = d.toISOString().split('T')[0];
 
                 const count = tasks.filter(t => {
-                    if (!t.created_at) return false;
-                    const tDate = new Date(t.created_at);
+                    if (!t.updated_at && !t.created_at) return false;
+                    const tDate = new Date(t.updated_at || t.created_at).toISOString().split('T')[0];
                     return (t.status === 'completed' || t.lifecycle_state === 'closed') &&
-                        tDate.getMonth() === monthNum &&
-                        tDate.getFullYear() === year;
+                        tDate === dateStr;
                 }).length;
 
-                last6Months.push({ month: monthName, count });
+                last6Days.push({ day: dayName, count });
             }
-            setMonthlyProgress(last6Months);
+            setDailyProgress(last6Days);
 
             // Calculate individual member performance
             const { data: memberProfiles, error: profilesError } = await supabase
@@ -152,6 +150,17 @@ const TeamPerformance = () => {
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+            <style>{`
+                .chart-tooltip-tp { 
+                    opacity: 0; 
+                    transition: all 0.2s ease; 
+                    pointer-events: none;
+                }
+                .chart-bar-container-tp:hover .chart-tooltip-tp { 
+                    opacity: 1; 
+                    transform: translateX(-50%) translateY(-5px); 
+                }
+            `}</style>
             {/* Header */}
             <div>
                 <h2 style={{ fontSize: '1.75rem', fontWeight: 'bold', color: '#0f172a', marginBottom: '4px' }}>
@@ -225,7 +234,7 @@ const TeamPerformance = () => {
                     border: '1px solid #e2e8f0'
                 }}>
                     <h3 style={{ fontSize: '1.1rem', fontWeight: 'bold', marginBottom: '24px', color: '#0f172a' }}>
-                        Tasks Completed (Last 6 Months)
+                        Tasks Completed (Last 6 Days)
                     </h3>
                     <div style={{
                         display: 'flex',
@@ -235,37 +244,50 @@ const TeamPerformance = () => {
                         paddingBottom: '20px',
                         borderBottom: '1px solid #e2e8f0'
                     }}>
-                        {monthlyProgress.map((item, i) => (
-                            <div key={i} style={{
-                                display: 'flex',
-                                flexDirection: 'column',
-                                alignItems: 'center',
-                                gap: '8px',
-                                flex: 1
-                            }}>
-                                <div
-                                    title={`${item.count} tasks`}
-                                    style={{
-                                        width: '40px',
-                                        height: `${Math.max(item.count * 15, 4)}px`,
-                                        maxHeight: '150px',
-                                        backgroundColor: '#3b82f6',
-                                        borderRadius: '8px 8px 0 0',
-                                        opacity: 0.9,
-                                        transition: 'all 0.3s'
-                                    }}
-                                    onMouseEnter={e => {
-                                        e.currentTarget.style.opacity = '1';
-                                        e.currentTarget.style.backgroundColor = '#2563eb';
-                                    }}
-                                    onMouseLeave={e => {
-                                        e.currentTarget.style.opacity = '0.9';
-                                        e.currentTarget.style.backgroundColor = '#3b82f6';
-                                    }}
-                                ></div>
-                                <span style={{ fontSize: '0.875rem', color: '#64748b', fontWeight: 500 }}>{item.month}</span>
-                            </div>
-                        ))}
+                        {dailyProgress.map((item, i) => {
+                            const maxVal = Math.max(...dailyProgress.map(d => d.count), 5);
+                            const height = (item.count / maxVal) * 100;
+                            return (
+                                <div key={i} style={{
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    alignItems: 'center',
+                                    flex: 1,
+                                    height: '100%',
+                                    justifyContent: 'flex-end'
+                                }}>
+                                    <div className="chart-bar-container-tp" style={{ position: 'relative', width: '40px', flex: 1, display: 'flex', alignItems: 'flex-end', marginBottom: '12px', cursor: 'pointer' }}>
+                                        <div
+                                            title={`${item.count} tasks`}
+                                            style={{
+                                                width: '100%',
+                                                height: `${Math.max(height, 5)}%`,
+                                                backgroundColor: '#3b82f6',
+                                                borderRadius: '8px 8px 0 0',
+                                                background: 'linear-gradient(to top, #3b82f6, #60a5fa)',
+                                                opacity: 0.9,
+                                                transition: 'all 0.3s'
+                                            }}
+                                            onMouseEnter={e => {
+                                                e.currentTarget.style.opacity = '1';
+                                                e.currentTarget.style.backgroundColor = '#2563eb';
+                                            }}
+                                            onMouseLeave={e => {
+                                                e.currentTarget.style.opacity = '0.9';
+                                                e.currentTarget.style.backgroundColor = '#3b82f6';
+                                            }}
+                                        >
+                                            {item.count > 0 && (
+                                                <div className="chart-tooltip-tp" style={{ position: 'absolute', top: '-24px', left: '50%', transform: 'translateX(-50%)', backgroundColor: '#0f172a', color: 'white', fontSize: '0.75rem', padding: '4px 8px', borderRadius: '6px', fontWeight: 700, whiteSpace: 'nowrap', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)', zIndex: 10 }}>
+                                                    {item.count} tasks
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <span style={{ fontSize: '0.875rem', color: '#64748b', fontWeight: 500 }}>{item.day}</span>
+                                </div>
+                            );
+                        })}
                     </div>
                 </div>
 

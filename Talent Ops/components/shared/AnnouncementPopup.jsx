@@ -66,10 +66,14 @@ const AnnouncementPopup = ({ isOpen, onClose, userId }) => {
         }
     };
 
-    if (!isOpen || loading || items.length === 0) {
+    // Unified auto-close effect
+    useEffect(() => {
         if (!loading && items.length === 0 && isOpen) {
-            onClose(); // Auto-close if nothing to show
+            onClose();
         }
+    }, [loading, items, isOpen, onClose]);
+
+    if (!isOpen || loading || items.length === 0) {
         return null;
     }
 

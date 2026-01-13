@@ -17,7 +17,7 @@ const ProjectDocuments = ({ userRole, addToast: parentAddToast = null }) => {
     const [uploading, setUploading] = useState(false);
     const [viewingDoc, setViewingDoc] = useState(null);
 
-    const isManager = projectRole === 'manager' || projectRole === 'team_lead';
+    const canEdit = userRole === 'executive' || projectRole === 'manager' || projectRole === 'team_lead';
 
     const docTypes = [
         { value: 'requirements', label: 'Requirements', icon: FileQuestion, color: '#8b5cf6' },
@@ -89,6 +89,12 @@ const ProjectDocuments = ({ userRole, addToast: parentAddToast = null }) => {
                 }
             }
 
+            const formatRole = (role) => {
+                if (!role) return 'Member';
+                if (role.toLowerCase() === 'employee') return 'Student';
+                return role.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+            };
+
             // Attach project names and uploader info
             const enhancedData = (data || []).map(doc => {
                 const uploader = profileMap[doc.created_by];
@@ -96,7 +102,7 @@ const ProjectDocuments = ({ userRole, addToast: parentAddToast = null }) => {
                     ...doc,
                     project_name: (userRole === 'executive' ? projectMap[doc.project_id] : currentProject?.name) || 'Unknown Project',
                     uploader_name: uploader?.full_name || 'Unknown',
-                    uploader_role: uploader?.role || 'Member'
+                    uploader_role: formatRole(uploader?.role)
                 };
             });
 
@@ -263,7 +269,7 @@ const ProjectDocuments = ({ userRole, addToast: parentAddToast = null }) => {
                         Shared resources and documentation for {currentProject?.name}
                     </p>
                 </div>
-                {isManager && (
+                {canEdit && (
                     <button
                         onClick={() => setShowAddModal(true)}
                         style={{
@@ -347,7 +353,7 @@ const ProjectDocuments = ({ userRole, addToast: parentAddToast = null }) => {
                                             {doc.project_name}
                                         </div>
                                     )}
-                                    {isManager && (
+                                    {canEdit && (
                                         <div style={{ display: 'flex', gap: '4px' }}>
                                             {isEditing ? (
                                                 <>

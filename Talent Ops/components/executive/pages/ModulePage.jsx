@@ -223,7 +223,7 @@ const ModulePage = ({ title, type }) => {
                                 // Format role
                                 let roleDisplay = member.role || 'Member';
                                 if (roleDisplay === 'team_lead') roleDisplay = 'Team Lead';
-                                else if (roleDisplay === 'employee') roleDisplay = 'Employee';
+                                else if (roleDisplay === 'employee') roleDisplay = 'Student';
                                 else roleDisplay = roleDisplay.charAt(0).toUpperCase() + roleDisplay.slice(1);
 
                                 projectMap[member.user_id].push({
@@ -284,11 +284,17 @@ const ModulePage = ({ title, type }) => {
                             const matchedDept = departments.find(d => d.id === emp.department);
                             const departmentNameDisplay = matchedDept ? matchedDept.department_name : (emp.department || 'N/A');
 
+                            let displayRole = emp.role || 'N/A';
+                            // Prioritize Project Role
+                            if (projectMap[emp.id] && projectMap[emp.id].length > 0) {
+                                displayRole = projectMap[emp.id][0].role;
+                            }
+
                             return {
                                 id: emp.id,
                                 name: emp.full_name || 'N/A',
                                 email: emp.email || 'N/A',
-                                role: emp.role || 'N/A',
+                                role: displayRole,
                                 job_title: emp.job_title,
                                 employment_type: emp.employment_type || 'Full-Time',
                                 team_id: emp.team_id,
@@ -1019,7 +1025,7 @@ const ModulePage = ({ title, type }) => {
                 },
 
                 {
-                    header: 'Job Title',
+                    header: 'Role',
                     accessor: 'role',
                     render: (row) => (
                         <span style={{ textTransform: 'capitalize' }}>
@@ -1665,7 +1671,7 @@ const ModulePage = ({ title, type }) => {
                                 <h5 style={{ fontSize: '1rem', fontWeight: 'bold', marginBottom: '16px', color: 'var(--text-primary)' }}>Work Information</h5>
                                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                                     <div style={{ padding: '16px', backgroundColor: 'var(--background)', borderRadius: '12px' }}>
-                                        <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Job Title</p>
+                                        <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Role</p>
                                         <p style={{ fontSize: '1.1rem', fontWeight: 600, textTransform: 'capitalize' }}>
                                             {selectedEmployee.job_title || (orgName === 'Cohort' && (selectedEmployee.role?.toLowerCase() === 'employee' || !selectedEmployee.role) ? 'Student' : selectedEmployee.role) || 'N/A'}
                                         </p>

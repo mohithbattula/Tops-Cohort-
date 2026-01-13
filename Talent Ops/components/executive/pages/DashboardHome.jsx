@@ -110,7 +110,7 @@ const DashboardHome = () => {
                 // Fetch tasks for stats and analytics AND timeline
                 const { data: tasks } = await supabase
                     .from('tasks')
-                    .select('id, status, assigned_to, title, due_date, priority');
+                    .select('id, status, assigned_to, title, due_date, priority, project_id');
 
                 if (tasks) {
                     setTaskStats({
@@ -183,17 +183,22 @@ const DashboardHome = () => {
                     .from('projects')
                     .select('id, name');
 
+                // Fetch project members for accurate counts
+                const { data: membersData } = await supabase
+                    .from('project_members')
+                    .select('project_id, user_id');
+
                 const projects = projectsData ? projectsData.map(p => ({ id: p.id, name: p.name })) : [];
 
                 if (projects.length > 0) setAllTeams(projects);
 
-                if (projects && employees && tasks) {
+                if (projects && tasks) {
                     const analytics = projects.map(project => {
-                        const projectEmployees = employees.filter(e => e.team_id === project.id);
-                        const projectEmployeeIds = projectEmployees.map(e => e.id);
+                        // Project Members
+                        const projectMembers = membersData ? membersData.filter(m => m.project_id === project.id) : [];
 
-                        // Calculate Project Performance
-                        const projectTasks = tasks.filter(t => projectEmployeeIds.includes(t.assigned_to));
+                        // Project Tasks
+                        const projectTasks = tasks.filter(t => t.project_id === project.id);
 
                         const completedCount = projectTasks.filter(t => ['completed', 'done'].includes(t.status?.toLowerCase())).length;
                         const inProgressCount = projectTasks.filter(t => ['in_progress', 'in progress'].includes(t.status?.toLowerCase())).length;
@@ -227,7 +232,7 @@ const DashboardHome = () => {
                         return {
                             id: project.id,
                             name: project.name,
-                            count: projectEmployees.length,
+                            count: projectMembers.length,
                             performance: performance,
                             completedCount,
                             inProgressCount,

@@ -75,6 +75,7 @@ const ModulePage = ({ title, type }) => {
 
     React.useEffect(() => {
         const fetchData = async () => {
+            if (!orgId) return;
             try {
                 if (type === 'workforce') {
                     let userIdsToFetch = null;
@@ -117,10 +118,11 @@ const ModulePage = ({ title, type }) => {
                     // 2. Fetch project assignments from project_members
                     const { data: assignments } = await supabase
                         .from('project_members')
-                        .select('user_id, projects:project_id(name)')
+                        .select('user_id, role, project_id, projects:project_id(name)')
                         .eq('org_id', orgId);
 
                     const projectMap = {};
+                    const projectRoleMap = {};
                     if (assignments) {
                         assignments.forEach(a => {
                             if (!projectMap[a.user_id]) {
@@ -129,20 +131,63 @@ const ModulePage = ({ title, type }) => {
                             if (a.projects?.name) {
                                 projectMap[a.user_id].push(a.projects.name);
                             }
+                            // Priority: Current Project > First Found
+                            if (a.role) {
+                                if (currentProject?.id && a.project_id === currentProject.id) {
+                                    projectRoleMap[a.user_id] = a.role;
+                                } else if (!projectRoleMap[a.user_id]) {
+                                    projectRoleMap[a.user_id] = a.role;
+                                }
+                            }
+                        });
+                    }
+
+                    // 3. Fetch tasks for performance calculation
+                    const { data: allTasksData } = await supabase
+                        .from('tasks')
+                        .select('assigned_to, status')
+                        .eq('org_id', orgId);
+
+                    const tasksMap = {};
+                    const totalTasksMap = {};
+
+                    if (allTasksData) {
+                        allTasksData.forEach(task => {
+                            // Count total tasks
+                            if (!totalTasksMap[task.assigned_to]) {
+                                totalTasksMap[task.assigned_to] = 0;
+                            }
+                            totalTasksMap[task.assigned_to]++;
+
+                            // Count completed tasks
+                            if (task.status === 'completed') {
+                                if (!tasksMap[task.assigned_to]) {
+                                    tasksMap[task.assigned_to] = 0;
+                                }
+                                tasksMap[task.assigned_to]++;
+                            }
                         });
                     }
 
                     if (profilesData) {
-                        setEmployees(profilesData.map(emp => ({
-                            id: emp.id,
-                            name: emp.full_name || 'N/A',
-                            email: emp.email || 'N/A',
-                            role: emp.role || 'N/A',
-                            dept: (projectMap[emp.id] && projectMap[emp.id].length > 0) ? projectMap[emp.id].join(', ') : 'Unassigned',
-                            status: 'Active',
-                            joinDate: emp.created_at ? new Date(emp.created_at).toLocaleDateString() : 'N/A',
-                            avatar_url: emp.avatar_url
-                        })));
+                        setEmployees(profilesData.map(emp => {
+                            const completedTasks = tasksMap[emp.id] || 0;
+                            const totalTasks = totalTasksMap[emp.id] || 0;
+                            const performanceRate = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
+
+                            return {
+                                id: emp.id,
+                                name: emp.full_name || 'N/A',
+                                email: emp.email || 'N/A',
+                                role: projectRoleMap[emp.id] || emp.role || 'N/A',
+                                dept: (projectMap[emp.id] && projectMap[emp.id].length > 0) ? projectMap[emp.id].join(', ') : 'Unassigned',
+                                status: 'Active',
+                                joinDate: emp.created_at ? new Date(emp.created_at).toLocaleDateString() : 'N/A',
+                                avatar_url: emp.avatar_url,
+                                tasksCompleted: completedTasks,
+                                performance: totalTasks > 0 ? `${performanceRate}%` : 'N/A'
+                            };
+                        }));
                     }
                 } else if (type === 'status') {
                     // Fetch profiles
@@ -389,7 +434,7 @@ const ModulePage = ({ title, type }) => {
         if (type === 'leaves' || type === 'my-leaves') {
             fetchRemainingLeaves();
         }
-    }, [type, refreshTrigger, currentProject?.id]);
+    }, [type, refreshTrigger, currentProject?.id, orgId, userId]);
 
     // Fetch Policies from Supabase
     React.useEffect(() => {
@@ -791,17 +836,30 @@ const ModulePage = ({ title, type }) => {
     };
 
     // Render specific demos for certain types
-    if (type === 'analytics') return <AnalyticsDemo currentProject={currentProject} projectRole={projectRole} userId={userId} />;
-    if (type === 'tasks') return <AllTasksView key="team-tasks" userRole={userRole} projectRole={projectRole} userId={userId} addToast={addToast} viewMode="team_tasks" orgId={orgId} />;
-    if (type === 'global-tasks') return <AllTasksView key="global-tasks" userRole={userRole} projectRole={projectRole} userId={userId} addToast={addToast} viewMode="global_tasks" orgId={orgId} />;
-    if (type === 'personal-tasks') return <AllTasksView key="personal-tasks" userRole={userRole} projectRole={projectRole} userId={userId} addToast={addToast} viewMode="my_tasks" orgId={orgId} />;
-    if (title === 'Team Hierarchy' || title === 'Organizational Hierarchy') return <HierarchyDemo />;
-    if (title === 'Project Hierarchy') return <ProjectHierarchyDemo />;
-    if (title === 'Settings') return <SettingsDemo />;
-    if (title === 'Announcements') return <AnnouncementsPage userRole={userRole} userId={userId} orgId={orgId} />;
-    if (type === 'payroll') return <PayslipsPage userRole={userRole} userId={userId} addToast={addToast} orgId={orgId} />;
-    if (type === 'payroll-generation') return <PayrollPage userRole={userRole} userId={userId} addToast={addToast} orgId={orgId} />;
-    if (type === 'documents') return <ProjectDocuments />;
+    let customView = null;
+    if (type === 'analytics') {
+        customView = <AnalyticsDemo currentProject={currentProject} projectRole={projectRole} userId={userId} hideHeader={true} />;
+    } else if (type === 'tasks') {
+        customView = <AllTasksView key="team-tasks" userRole={userRole} projectRole={projectRole} userId={userId} addToast={addToast} viewMode="team_tasks" orgId={orgId} />;
+    } else if (type === 'global-tasks') {
+        customView = <AllTasksView key="global-tasks" userRole={userRole} projectRole={projectRole} userId={userId} addToast={addToast} viewMode="global_tasks" orgId={orgId} />;
+    } else if (type === 'personal-tasks') {
+        customView = <AllTasksView key="personal-tasks" userRole={userRole} projectRole={projectRole} userId={userId} addToast={addToast} viewMode="my_tasks" orgId={orgId} />;
+    } else if (title === 'Team Hierarchy' || title === 'Organizational Hierarchy') {
+        customView = <HierarchyDemo />;
+    } else if (title === 'Project Hierarchy') {
+        customView = <ProjectHierarchyDemo />;
+    } else if (title === 'Settings') {
+        customView = <SettingsDemo />;
+    } else if (title === 'Announcements') {
+        customView = <AnnouncementsPage userRole={userRole} userId={userId} orgId={orgId} />;
+    } else if (type === 'payroll' && title !== 'Payslips') {
+        customView = <PayslipsPage userRole={userRole} userId={userId} addToast={addToast} orgId={orgId} />;
+    } else if (type === 'payroll-generation') {
+        customView = <PayrollPage userRole={userRole} userId={userId} addToast={addToast} orgId={orgId} />;
+    } else if (type === 'documents') {
+        customView = <ProjectDocuments userRole={userRole} addToast={addToast} />;
+    }
 
     // Mock Data Configurations
     const configs = {
@@ -825,7 +883,7 @@ const ModulePage = ({ title, type }) => {
                     accessor: 'role',
                     render: (row) => (
                         <span style={{ textTransform: 'capitalize' }}>
-                            {orgName === 'Cohort' && row.role?.toLowerCase() === 'employee' ? 'student' : row.role}
+                            {row.role === 'employee' ? 'Student' : row.role === 'team_lead' ? 'Team Lead' : row.role}
                         </span>
                     )
                 },
@@ -1340,12 +1398,14 @@ const ModulePage = ({ title, type }) => {
                 </div>
             )}
 
-            <DataTable
-                title={`${title} List`}
-                columns={config.columns}
-                data={config.data}
-                onAction={handleAction}
-            />
+            {customView ? customView : (
+                <DataTable
+                    title={`${title} List`}
+                    columns={config.columns}
+                    data={config.data}
+                    onAction={handleAction}
+                />
+            )}
 
             {/* Apply Leave Modal */}
             {showApplyLeaveModal && (
@@ -1457,7 +1517,9 @@ const ModulePage = ({ title, type }) => {
                                 </div>
                                 <div style={{ flex: 1 }}>
                                     <h4 style={{ fontSize: '1.5rem', fontWeight: 'bold', marginBottom: '4px' }}>{selectedEmployee.name}</h4>
-                                    <p style={{ color: 'var(--text-secondary)', fontSize: '1rem', marginBottom: '8px' }}>{selectedEmployee.role}</p>
+                                    <p style={{ color: 'var(--text-secondary)', fontSize: '1rem', marginBottom: '8px' }}>
+                                        {selectedEmployee.role} {selectedEmployee.dept && <span style={{ opacity: 0.7 }}> • {selectedEmployee.dept}</span>}
+                                    </p>
                                     <span style={{
                                         padding: '4px 12px',
                                         borderRadius: '12px',
@@ -1514,32 +1576,15 @@ const ModulePage = ({ title, type }) => {
                                 </div>
                             </div>
 
-                            {/* Work Information */}
-                            <div style={{ marginBottom: '32px' }}>
-                                <h5 style={{ fontSize: '1rem', fontWeight: 'bold', marginBottom: '16px', color: 'var(--text-primary)' }}>Work Information</h5>
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                                    <div style={{ padding: '16px', backgroundColor: 'var(--background)', borderRadius: '12px' }}>
-                                        <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Department</p>
-                                        <p style={{ fontSize: '1.1rem', fontWeight: 600 }}>{selectedEmployee.dept}</p>
-                                    </div>
-                                    <div style={{ padding: '16px', backgroundColor: 'var(--background)', borderRadius: '12px' }}>
-                                        <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Manager</p>
-                                        <p style={{ fontSize: '1.1rem', fontWeight: 600 }}>{selectedEmployee.manager || 'N/A'}</p>
-                                    </div>
-                                </div>
-                            </div>
+
 
                             {/* Performance Metrics */}
                             <div>
                                 <h5 style={{ fontSize: '1rem', fontWeight: 'bold', marginBottom: '16px', color: 'var(--text-primary)' }}>Performance Metrics</h5>
-                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '16px' }}>
                                     <div style={{ padding: '16px', backgroundColor: '#dcfce7', borderRadius: '12px', textAlign: 'center' }}>
                                         <p style={{ fontSize: '0.75rem', color: '#166534', marginBottom: '4px', fontWeight: 600 }}>PERFORMANCE</p>
                                         <p style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#166534' }}>{selectedEmployee.performance || 'N/A'}</p>
-                                    </div>
-                                    <div style={{ padding: '16px', backgroundColor: '#e0f2fe', borderRadius: '12px', textAlign: 'center' }}>
-                                        <p style={{ fontSize: '0.75rem', color: '#075985', marginBottom: '4px', fontWeight: 600 }}>PROJECTS</p>
-                                        <p style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#075985' }}>{selectedEmployee.projects || 0}</p>
                                     </div>
                                     <div style={{ padding: '16px', backgroundColor: '#fef3c7', borderRadius: '12px', textAlign: 'center' }}>
                                         <p style={{ fontSize: '0.75rem', color: '#b45309', marginBottom: '4px', fontWeight: 600 }}>TASKS DONE</p>

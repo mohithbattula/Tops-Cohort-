@@ -11,7 +11,7 @@ const HierarchyDemo = () => {
         employees: []
     });
     const [loading, setLoading] = useState(true);
-    const [scale, setScale] = useState(0.5);
+    const [scale, setScale] = useState(0.8);
 
     const handleZoomIn = () => setScale(prev => Math.min(prev + 0.1, 2));
     const handleZoomOut = () => setScale(prev => Math.max(prev - 0.1, 0.25));
@@ -63,13 +63,16 @@ const HierarchyDemo = () => {
                     return orgRole === 'manager';
                 });
 
-                const teamLeads = profiles.filter(p => getRole(p) === 'team_lead');
+                const teamLeads = profiles.filter(p => {
+                    const orgRole = getRole(p);
+                    return orgRole === 'team_lead' || orgRole === 'consultant';
+                });
 
                 // For employees: show those with employee role who are NOT acting as managers in projects
                 // OR show all employees (depending on your preference)
                 const employees = profiles.filter(p => {
                     const orgRole = getRole(p);
-                    return orgRole === 'employee';
+                    return orgRole === 'employee' || orgRole === 'student';
                 });
 
                 setHierarchyData({
@@ -148,7 +151,7 @@ const HierarchyDemo = () => {
 
     return (
         <div style={{
-            height: '100%',
+            minHeight: '70vh',
             width: '100%',
             overflow: 'hidden',
             position: 'relative',
@@ -180,7 +183,7 @@ const HierarchyDemo = () => {
                     </div>
 
                     {/* Tree Structure */}
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '60px', minWidth: '2000px' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '60px', minWidth: '100%' }}>
 
                         {/* Level 1: Executives */}
                         {hierarchyData.executives.length > 0 && (
@@ -316,6 +319,15 @@ const HierarchyDemo = () => {
                                         </div>
                                     ))}
                                 </div>
+                            </div>
+                        )}
+
+                        {/* Empty State */}
+                        {hierarchyData.executives.length === 0 && hierarchyData.managers.length === 0 && hierarchyData.teamLeads.length === 0 && hierarchyData.employees.length === 0 && (
+                            <div style={{ textAlign: 'center', padding: '100px', backgroundColor: 'white', borderRadius: '24px', border: '2px dashed #e2e8f0', maxWidth: '600px', margin: '0 auto' }}>
+                                <div style={{ fontSize: '3rem', marginBottom: '20px' }}>🌐</div>
+                                <h3 style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#1e293b', marginBottom: '8px' }}>No Hierarchy Data Found</h3>
+                                <p style={{ color: '#64748b' }}>We couldn't find any employees with hierarchical roles (Executives, Managers, Team Leads, or Students). Please verify employee roles in the Team Members section.</p>
                             </div>
                         )}
                     </div>

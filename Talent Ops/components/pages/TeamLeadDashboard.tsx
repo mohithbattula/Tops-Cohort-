@@ -40,6 +40,7 @@ export const TeamLeadDashboard = () => {
                             <Route path="messages" element={<MessagingHub />} />
                             <Route path="announcements" element={<ModulePage title="Announcements" type="default" />} />
                             <Route path="raise-ticket" element={<RaiseTicketPage />} />
+                            <Route path="documents" element={<ModulePage title="Project Documents" type="documents" />} />
                             <Route path="settings" element={<ModulePage title="Settings" type="default" />} />
                         </Routes>
                     </Layout>

@@ -14,6 +14,7 @@ export const UserProvider = ({ children }) => {
     const [userId, setUserId] = useState(null);
     const [orgId, setOrgId] = useState(null);
     const [orgName, setOrgName] = useState('');
+    const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         const fetchUserData = async () => {
@@ -35,10 +36,7 @@ export const UserProvider = ({ children }) => {
                         console.error('Error fetching user profile:', error);
                         setUserName(user.email || 'User');
                         setUserRole('User');
-                        return;
-                    }
-
-                    if (profile) {
+                    } else if (profile) {
                         setUserName(profile.full_name || profile.email || 'User');
                         setUserRole(profile.role || 'User');
                         setOrgId(profile.org_id);
@@ -57,6 +55,8 @@ export const UserProvider = ({ children }) => {
                 setUserRole('User');
                 setUserId(null);
                 setOrgId(null);
+            } finally {
+                setLoading(false);
             }
         };
 
@@ -72,7 +72,8 @@ export const UserProvider = ({ children }) => {
             orgName,
             userStatus, setUserStatus,
             userTask, setUserTask,
-            lastActive, setLastActive
+            lastActive, setLastActive,
+            loading
         }}>
             {children}
         </UserContext.Provider>
