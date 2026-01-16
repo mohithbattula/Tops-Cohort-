@@ -12,10 +12,11 @@ const ProjectDocuments = ({ userRole, addToast: parentAddToast = null }) => {
     const [loading, setLoading] = useState(true);
     const [showAddModal, setShowAddModal] = useState(false);
     const [editingDoc, setEditingDoc] = useState(null);
-    const [newDoc, setNewDoc] = useState({ title: '', content: '', doc_type: 'requirements' });
+    const [newDoc, setNewDoc] = useState({ title: '', content: '', doc_type: 'requirements', project_id: null });
     const [file, setFile] = useState(null);
     const [uploading, setUploading] = useState(false);
     const [viewingDoc, setViewingDoc] = useState(null);
+    const [projects, setProjects] = useState([]);
 
     const canEdit = userRole === 'executive' || projectRole === 'manager' || projectRole === 'team_lead';
 
@@ -95,16 +96,36 @@ const ProjectDocuments = ({ userRole, addToast: parentAddToast = null }) => {
                 return role.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
             };
 
-            // Attach project names and uploader info
-            const enhancedData = (data || []).map(doc => {
+            // Attach project names and uploader info, and generate signed URLs
+            const enhancedData = await Promise.all((data || []).map(async doc => {
                 const uploader = profileMap[doc.created_by];
+
+                // Generate signed URL if file exists
+                let signedUrl = null;
+                const filePath = doc.file_url; // Store original path for extension detection
+                if (doc.file_url) {
+                    try {
+                        const { data: urlData, error: urlError } = await supabase.storage
+                            .from('documents')
+                            .createSignedUrl(doc.file_url, 3600); // 1 hour expiry
+
+                        if (!urlError && urlData) {
+                            signedUrl = urlData.signedUrl;
+                        }
+                    } catch (err) {
+                        console.error('Error generating signed URL:', err);
+                    }
+                }
+
                 return {
                     ...doc,
+                    file_path: filePath, // Keep original path for extension detection
+                    file_url: signedUrl, // Replace with signed URL for access
                     project_name: (userRole === 'executive' ? projectMap[doc.project_id] : currentProject?.name) || 'Unknown Project',
                     uploader_name: uploader?.full_name || 'Unknown',
                     uploader_role: formatRole(uploader?.role)
                 };
-            });
+            }));
 
             setDocuments(enhancedData);
         } catch (err) {
@@ -117,7 +138,24 @@ const ProjectDocuments = ({ userRole, addToast: parentAddToast = null }) => {
 
     useEffect(() => {
         fetchDocuments();
+        if (userRole === 'executive') {
+            fetchProjects();
+        }
     }, [currentProject?.id, userRole]);
+
+    const fetchProjects = async () => {
+        try {
+            const { data, error } = await supabase
+                .from('projects')
+                .select('id, name')
+                .order('name');
+
+            if (error) throw error;
+            setProjects(data || []);
+        } catch (err) {
+            console.error('Error fetching projects:', err);
+        }
+    };
 
     const handleFileChange = (e) => {
         if (e.target.files && e.target.files[0]) {
@@ -128,10 +166,17 @@ const ProjectDocuments = ({ userRole, addToast: parentAddToast = null }) => {
     const handleAddDocument = async () => {
         console.log('DEBUG: Attempting to add document');
         console.log('DEBUG: Current Project:', currentProject);
-        console.log('DEBUG: Project ID being sent:', currentProject?.id);
+        console.log('DEBUG: Project ID being sent:', currentProject?.id || newDoc.project_id);
 
         if (!newDoc.title.trim()) {
             addToast('Please enter a title', 'error');
+            return;
+        }
+
+        // For executives, require project selection
+        const projectId = userRole === 'executive' ? newDoc.project_id : currentProject?.id;
+        if (!projectId) {
+            addToast('Please select a project', 'error');
             return;
         }
 
@@ -146,23 +191,22 @@ const ProjectDocuments = ({ userRole, addToast: parentAddToast = null }) => {
 
             if (file) {
                 const fileExt = file.name.split('.').pop();
-                const fileName = `${currentProject.id}/${Math.random().toString(36).substring(7)}.${fileExt}`;
+                const projectId = userRole === 'executive' ? newDoc.project_id : currentProject.id;
+                const fileName = `${projectId}/${Math.random().toString(36).substring(7)}.${fileExt}`;
 
                 const { error: uploadError } = await supabase.storage
-                    .from('project-docs')
+                    .from('documents')
                     .upload(fileName, file);
 
                 if (uploadError) throw uploadError;
 
-                const { data: urlData } = supabase.storage
-                    .from('project-docs')
-                    .getPublicUrl(fileName);
-
-                fileUrl = urlData.publicUrl;
+                // Store just the file path, not the full URL
+                fileUrl = fileName;
             }
 
+            const projectId = userRole === 'executive' ? newDoc.project_id : currentProject.id;
             const { data: docData, error } = await supabase.from('project_documents').insert({
-                project_id: currentProject.id,
+                project_id: projectId,
                 title: newDoc.title,
                 content: newDoc.content,
                 doc_type: newDoc.doc_type,
@@ -205,7 +249,7 @@ const ProjectDocuments = ({ userRole, addToast: parentAddToast = null }) => {
 
             addToast('Document added successfully', 'success');
             setShowAddModal(false);
-            setNewDoc({ title: '', content: '', doc_type: 'requirements' });
+            setNewDoc({ title: '', content: '', doc_type: 'requirements', project_id: null });
             setFile(null);
             fetchDocuments();
         } catch (err) {
@@ -441,6 +485,22 @@ const ProjectDocuments = ({ userRole, addToast: parentAddToast = null }) => {
                             />
                         </div>
 
+                        {userRole === 'executive' && (
+                            <div style={{ marginBottom: '16px' }}>
+                                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '6px', color: '#374151' }}>Project *</label>
+                                <select
+                                    value={newDoc.project_id || ''}
+                                    onChange={(e) => setNewDoc({ ...newDoc, project_id: parseInt(e.target.value) })}
+                                    style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #e5e7eb', fontSize: '0.9rem' }}
+                                >
+                                    <option value="">Select a project</option>
+                                    {projects.map(project => (
+                                        <option key={project.id} value={project.id}>{project.name}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        )}
+
                         <div style={{ marginBottom: '16px' }}>
                             <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '6px', color: '#374151' }}>Type</label>
                             <select
@@ -563,7 +623,13 @@ const ProjectDocuments = ({ userRole, addToast: parentAddToast = null }) => {
                         {/* Preview Content */}
                         <div style={{ flex: 1, overflow: 'hidden', backgroundColor: '#f8fafc', display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '0' }}>
                             {(() => {
-                                const ext = viewingDoc.file_url?.split('.').pop()?.split('?')[0]?.toLowerCase();
+                                // Extract extension from original file path, not the signed URL
+                                const ext = viewingDoc.file_path?.split('.').pop()?.toLowerCase();
+                                console.log('Preview Debug:', {
+                                    file_path: viewingDoc.file_path,
+                                    file_url: viewingDoc.file_url,
+                                    ext
+                                });
                                 if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'].includes(ext)) {
                                     return (
                                         <img

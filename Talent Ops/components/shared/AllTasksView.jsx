@@ -13,7 +13,7 @@ const LIFECYCLE_PHASES = [
     { key: 'deployment', label: 'Deployment', short: 'D' }
 ];
 
-const AllTasksView = ({ userRole = 'employee', projectRole = 'employee', userId, orgId, addToast, viewMode = 'default', projectId, onBack }) => {
+const AllTasksView = ({ userRole = 'employee', projectRole = 'employee', userId, orgId, addToast, viewMode = 'default', projectId, onBack, hideHeader = false }) => {
     const { currentProject, projectRole: contextProjectRole } = useProject();
 
     // Determine which project ID to use: Prop takes precedence over context
@@ -27,6 +27,7 @@ const AllTasksView = ({ userRole = 'employee', projectRole = 'employee', userId,
     const [employees, setEmployees] = useState([]);
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
+    const [dateFilter, setDateFilter] = useState(''); // New date filter state
     const [showAddTaskModal, setShowAddTaskModal] = useState(false);
     const [selectedTask, setSelectedTask] = useState(null);
     const [submitting, setSubmitting] = useState(false);
@@ -987,7 +988,11 @@ const AllTasksView = ({ userRole = 'employee', projectRole = 'employee', userId,
         const matchesSearch = task.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
             task.assignee_name?.toLowerCase().includes(searchQuery.toLowerCase());
         const matchesStatus = statusFilter === 'all' || task.status?.toLowerCase() === statusFilter.toLowerCase();
-        return matchesSearch && matchesStatus;
+
+        // Date filter: check if task's due_date matches the selected date
+        const matchesDate = !dateFilter || (task.due_date && task.due_date === dateFilter);
+
+        return matchesSearch && matchesStatus && matchesDate;
     });
 
     if (loading) {
@@ -1001,70 +1006,72 @@ const AllTasksView = ({ userRole = 'employee', projectRole = 'employee', userId,
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
             {/* Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                        {onBack && (
+            {!hideHeader && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                    <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                            {onBack && (
+                                <button
+                                    onClick={onBack}
+                                    style={{
+                                        background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', color: '#64748b'
+                                    }}
+                                >
+                                    <ChevronDown size={28} style={{ transform: 'rotate(90deg)' }} />
+                                </button>
+                            )}
+                            <h1 style={{ fontSize: '2rem', fontWeight: 'bold', color: '#0f172a', margin: 0 }}>
+                                {viewMode === 'my_tasks' ? 'My Tasks' : (viewMode === 'team_tasks' ? 'All Project Tasks' : (userRole === 'executive' ? 'All Tasks' : ((userRole === 'manager' || userRole === 'team_lead') && (!effectiveProjectRole || effectiveProjectRole === 'manager' || effectiveProjectRole === 'team_lead') ? 'Team Tasks' : 'Your Tasks')))}
+                            </h1>
+                        </div>
+                        <p style={{ color: '#64748b', marginTop: '4px', fontSize: '0.95rem' }}>
+                            {viewMode === 'my_tasks' ? 'Track your personal tasks through the lifecycle' : 'Manage and track all team tasks in one place'}
+                        </p>
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'flex-end' }}>
+                        {(userRole === 'manager' || userRole === 'executive') && (!effectiveProjectRole || effectiveProjectRole === 'manager' || effectiveProjectRole === 'team_lead') && (
                             <button
-                                onClick={onBack}
+                                onClick={() => setShowAddTaskModal(true)}
                                 style={{
-                                    background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', color: '#64748b'
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '6px',
+                                    padding: '8px 16px',
+                                    backgroundColor: '#0f172a',
+                                    color: 'white',
+                                    border: 'none',
+                                    borderRadius: '8px',
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                    fontSize: '0.875rem',
+                                    boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)'
                                 }}
                             >
-                                <ChevronDown size={28} style={{ transform: 'rotate(90deg)' }} />
+                                <Plus size={16} />
+                                New Task
                             </button>
                         )}
-                        <h1 style={{ fontSize: '2rem', fontWeight: 'bold', color: '#0f172a', margin: 0 }}>
-                            {viewMode === 'my_tasks' ? 'My Tasks' : (viewMode === 'team_tasks' ? 'All Project Tasks' : (userRole === 'executive' ? 'All Tasks' : ((userRole === 'manager' || userRole === 'team_lead') && (!effectiveProjectRole || effectiveProjectRole === 'manager' || effectiveProjectRole === 'team_lead') ? 'Team Tasks' : 'Your Tasks')))}
-                        </h1>
-                    </div>
-                    <p style={{ color: '#64748b', marginTop: '4px', fontSize: '0.95rem' }}>
-                        {viewMode === 'my_tasks' ? 'Track your personal tasks through the lifecycle' : 'Manage and track all team tasks in one place'}
-                    </p>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'flex-end' }}>
-                    {(userRole === 'manager' || userRole === 'executive') && (!effectiveProjectRole || effectiveProjectRole === 'manager' || effectiveProjectRole === 'team_lead') && (
                         <button
-                            onClick={() => setShowAddTaskModal(true)}
+                            onClick={downloadCSV}
                             style={{
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: '6px',
                                 padding: '8px 16px',
-                                backgroundColor: '#0f172a',
-                                color: 'white',
-                                border: 'none',
+                                backgroundColor: 'white',
+                                border: '1px solid #cbd5e1',
                                 borderRadius: '8px',
+                                color: '#475569',
                                 fontWeight: 600,
                                 cursor: 'pointer',
-                                fontSize: '0.875rem',
-                                boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)'
+                                fontSize: '0.875rem'
                             }}
                         >
-                            <Plus size={16} />
-                            New Task
+                            <ExternalLink size={16} /> Export CSV
                         </button>
-                    )}
-                    <button
-                        onClick={downloadCSV}
-                        style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            padding: '8px 16px',
-                            backgroundColor: 'white',
-                            border: '1px solid #cbd5e1',
-                            borderRadius: '8px',
-                            color: '#475569',
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                            fontSize: '0.875rem'
-                        }}
-                    >
-                        <ExternalLink size={16} /> Export CSV
-                    </button>
+                    </div>
                 </div>
-            </div>
+            )}
 
             {/* Filters */}
             <div style={{
@@ -1137,6 +1144,94 @@ const AllTasksView = ({ userRole = 'employee', projectRole = 'employee', userId,
                         pointerEvents: 'none',
                         color: '#64748b'
                     }} />
+                </div>
+
+                {/* Date Filter */}
+                <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <input
+                        type="date"
+                        value={dateFilter}
+                        onChange={(e) => setDateFilter(e.target.value)}
+                        style={{
+                            padding: '10px 16px',
+                            border: '1px solid #e2e8f0',
+                            borderRadius: '8px',
+                            fontSize: '0.95rem',
+                            fontWeight: 500,
+                            backgroundColor: 'white',
+                            cursor: 'pointer',
+                            outline: 'none',
+                            minWidth: '160px'
+                        }}
+                        onFocus={e => e.target.style.borderColor = '#3b82f6'}
+                        onBlur={e => e.target.style.borderColor = '#e2e8f0'}
+                    />
+
+                    {/* Today Button */}
+                    <button
+                        onClick={() => setDateFilter(new Date().toISOString().split('T')[0])}
+                        style={{
+                            padding: '10px 16px',
+                            border: 'none',
+                            borderRadius: '8px',
+                            backgroundColor: '#3b82f6',
+                            color: 'white',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            fontWeight: 600,
+                            fontSize: '0.875rem',
+                            transition: 'all 0.2s',
+                            boxShadow: '0 2px 4px rgba(59, 130, 246, 0.2)'
+                        }}
+                        title="Filter tasks due today"
+                        onMouseEnter={e => {
+                            e.target.style.backgroundColor = '#2563eb';
+                            e.target.style.boxShadow = '0 4px 8px rgba(59, 130, 246, 0.3)';
+                        }}
+                        onMouseLeave={e => {
+                            e.target.style.backgroundColor = '#3b82f6';
+                            e.target.style.boxShadow = '0 2px 4px rgba(59, 130, 246, 0.2)';
+                        }}
+                    >
+                        <Calendar size={16} />
+                        Today
+                    </button>
+
+                    {/* Clear Button */}
+                    {dateFilter && (
+                        <button
+                            onClick={() => setDateFilter('')}
+                            style={{
+                                padding: '10px 16px',
+                                border: 'none',
+                                borderRadius: '8px',
+                                backgroundColor: '#ef4444',
+                                color: 'white',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                fontWeight: 600,
+                                fontSize: '0.875rem',
+                                transition: 'all 0.2s',
+                                boxShadow: '0 2px 4px rgba(239, 68, 68, 0.2)'
+                            }}
+                            title="Clear date filter"
+                            onMouseEnter={e => {
+                                e.target.style.backgroundColor = '#dc2626';
+                                e.target.style.boxShadow = '0 4px 8px rgba(239, 68, 68, 0.3)';
+                            }}
+                            onMouseLeave={e => {
+                                e.target.style.backgroundColor = '#ef4444';
+                                e.target.style.boxShadow = '0 2px 4px rgba(239, 68, 68, 0.2)';
+                            }}
+                        >
+                            <X size={16} />
+                            Clear
+                        </button>
+                    )}
                 </div>
             </div>
 

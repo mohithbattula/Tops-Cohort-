@@ -840,11 +840,11 @@ const ModulePage = ({ title, type }) => {
     if (type === 'analytics') {
         customView = <AnalyticsDemo currentProject={currentProject} projectRole={projectRole} userId={userId} hideHeader={true} />;
     } else if (type === 'tasks') {
-        customView = <AllTasksView key="team-tasks" userRole={userRole} projectRole={projectRole} userId={userId} addToast={addToast} viewMode="team_tasks" orgId={orgId} />;
+        customView = <AllTasksView key="team-tasks" userRole={userRole} projectRole={projectRole} userId={userId} addToast={addToast} viewMode="team_tasks" orgId={orgId} hideHeader={true} />;
     } else if (type === 'global-tasks') {
-        customView = <AllTasksView key="global-tasks" userRole={userRole} projectRole={projectRole} userId={userId} addToast={addToast} viewMode="global_tasks" orgId={orgId} />;
+        customView = <AllTasksView key="global-tasks" userRole={userRole} projectRole={projectRole} userId={userId} addToast={addToast} viewMode="global_tasks" orgId={orgId} hideHeader={true} />;
     } else if (type === 'personal-tasks') {
-        customView = <AllTasksView key="personal-tasks" userRole={userRole} projectRole={projectRole} userId={userId} addToast={addToast} viewMode="my_tasks" orgId={orgId} />;
+        customView = <AllTasksView key="personal-tasks" userRole={userRole} projectRole={projectRole} userId={userId} addToast={addToast} viewMode="my_tasks" orgId={orgId} hideHeader={true} />;
     } else if (title === 'Team Hierarchy' || title === 'Organizational Hierarchy') {
         customView = <HierarchyDemo />;
     } else if (title === 'Project Hierarchy') {
